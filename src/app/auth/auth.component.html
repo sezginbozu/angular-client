@@ -1,0 +1,36 @@
+<main class="auth">
+  <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
+  <section class="auth-card" aria-labelledby="auth-heading">
+    <header>
+      <h1 id="auth-heading">{{ registering() ? 'Create your account' : 'Sign in' }}</h1>
+      <p class="muted">{{ registering() ? 'Choose your interests after signing up.' : 'Open your conversations and find people who share your interests.' }}</p>
+    </header>
+    @if (error()) { <p class="feedback" role="alert">{{ error() }}</p> }
+    <form #form="ngForm" (ngSubmit)="submit()">
+      <div class="field">
+        <label for="username">Username</label>
+        <input pInputText id="username" name="username" autocomplete="username" [(ngModel)]="username" required maxlength="50">
+      </div>
+      @if (registering()) {
+        <div class="field">
+          <label for="display-name">Display name</label>
+          <input pInputText id="display-name" name="displayName" autocomplete="name" [(ngModel)]="displayName" required maxlength="100">
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input pInputText id="email" name="email" type="email" email autocomplete="email" [(ngModel)]="email" required maxlength="254">
+        </div>
+      }
+      <div class="field">
+        <label for="password">Password</label>
+        <input pInputText id="password" name="password" type="password" [autocomplete]="registering() ? 'new-password' : 'current-password'"
+          [minlength]="registering() ? 10 : 0" [(ngModel)]="password" required maxlength="72">
+        @if (registering()) { <small class="muted">Use at least 10 characters.</small> }
+      </div>
+      <p-button type="submit" [label]="registering() ? 'Create account' : 'Sign in'"
+        [fluid]="true" [loading]="busy()" [disabled]="form.invalid || busy()" />
+    </form>
+    <p-button [label]="registering() ? 'I already have an account' : 'Create an account'" [text]="true"
+      [disabled]="busy()" (onClick)="changeMode()" />
+  </section>
+</main>

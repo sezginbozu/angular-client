@@ -1,0 +1,187 @@
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { switchMap } from 'rxjs';
+
+export interface ChatUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+export interface Interest {
+  id: string;
+  slug: string;
+  name: string;
+}
+export interface Profile {
+  user: ChatUser;
+  interests: Interest[];
+}
+export interface Match {
+  user: ChatUser;
+  sharedInterests: Interest[];
+}
+export interface MatchPage {
+  matches: Match[];
+  nextOffset: number | null;
+}
+export interface ChatConversation {
+  id: string;
+  type: 'DIRECT' | 'GROUP';
+  title: string | null;
+  participants: ChatUser[];
+  myRole: 'OWNER' | 'ADMIN' | 'MEMBER';
+  managerIds: string[];
+  lastMessage: ChatMessage | null;
+  unread: boolean;
+}
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  clientMessageId: string;
+  text: string | null;
+  replyToId: string | null;
+  sentAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+}
+export interface ChatHistory {
+  messages: ChatMessage[];
+  nextBefore: string | null;
+}
+export interface Registration {
+  username: string;
+  email: string;
+  displayName: string;
+  password: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ChatApi {
+  private readonly http = inject(HttpClient);
+  private readonly root = '/api/chat';
+
+  register(account: Registration) {
+    return this.write<ChatUser>('POST', '/auth/register', account);
+  }
+
+  login(username: string, password: string) {
+    return this.write<void>('POST', '/auth/session', new HttpParams().set('username', username).set('password', password));
+  }
+
+  logout() {
+    return this.write<void>('POST', '/auth/logout');
+  }
+
+  me() {
+    return this.http.get<ChatUser>(this.root + '/me');
+  }
+
+  profile() {
+    return this.http.get<Profile>(this.root + '/profile');
+  }
+
+  saveProfile(displayName: string, interestIds: string[]) {
+    return this.write<Profile>('PUT', '/profile', { displayName, interestIds });
+  }
+
+  interests() {
+    return this.http.get<Interest[]>(this.root + '/interests');
+  }
+
+  discover(search: string, offset = 0) {
+    return this.http.get<MatchPage>(this.root + '/discover', { params: { search, offset } });
+  }
+
+  users(search: string) {
+    return this.http.get<ChatUser[]>(this.root + '/users', { params: { search } });
+  }
+
+  conversations(offset = 0, limit = 25) {
+    return this.http.get<ChatConversation[]>(this.root + '/conversations', { params: { offset, limit } });
+  }
+
+  conversation(id: string) {
+    return this.http.get<ChatConversation>(this.root + this.thread(id));
+  }
+
+  create(type: ChatConversation['type'], participantIds: string[], title?: string) {
+    return this.write<ChatConversation>('POST', '/conversations', { type, participantIds, title });
+  }
+
+  history(conversationId: string, before?: string, limit = 50) {
+    return this.http.get<ChatHistory>(this.root + this.thread(conversationId) + '/messages', {
+      params: before ? { before, limit } : { limit },
+    });
+  }
+
+  send(conversationId: string, text: string, clientMessageId: string, replyToId?: string) {
+    return this.write<ChatMessage>('POST', this.thread(conversationId) + '/messages', {
+      text, clientMessageId, replyToId,
+    });
+  }
+
+  edit(conversationId: string, messageId: string, text: string) {
+    return this.write<ChatMessage>('PATCH', this.thread(conversationId) + '/messages/' + messageId, { text });
+  }
+
+  delete(conversationId: string, messageId: string) {
+    return this.write<ChatMessage>('DELETE', this.thread(conversationId) + '/messages/' + messageId);
+  }
+
+  read(conversationId: string, messageId: string) {
+    return this.write<void>('PUT', this.thread(conversationId) + '/read', { messageId });
+  }
+
+  renameGroup(conversationId: string, title: string) {
+    return this.write<ChatConversation>('PATCH', this.thread(conversationId), { title });
+  }
+
+  invite(conversationId: string, userId: string) {
+    return this.write<ChatConversation>('POST', this.thread(conversationId) + '/members', { userId });
+  }
+
+  remove(conversationId: string, userId: string) {
+    return this.write<ChatConversation>('DELETE', this.thread(conversationId) + '/members/' + userId);
+  }
+
+  leave(conversationId: string) {
+    return this.write<void>('POST', this.thread(conversationId) + '/leave');
+  }
+
+  live(onMessage: (message: ChatMessage) => void): WebSocket {
+    const url = new URL('/ws/chat', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(url);
+    socket.addEventListener('message', event => {
+      let message: ChatMessage;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (typeof message?.id === 'string' && typeof message.conversationId === 'string') {
+        onMessage(message);
+      }
+    });
+    return socket;
+  }
+
+  private thread(id: string) {
+    return '/conversations/' + encodeURIComponent(id);
+  }
+
+  private write<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    return this.http.get<{ headerName: string; token: string }>(this.root + '/csrf').pipe(
+      switchMap(({ headerName, token }) => this.http.request<T>(method, this.root + path, {
+        body, headers: { [headerName]: token },
+      })),
+    );
+  }
+}
+
+export function chatError(error: unknown, fallback: string): string {
+  return error instanceof HttpErrorResponse && typeof error.error?.detail === 'string'
+    ? error.error.detail : fallback;
+}
