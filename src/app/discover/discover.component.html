@@ -1,0 +1,75 @@
+@if (!hasInterests()) {
+  <div class="empty-state">
+    <span class="empty-icon pi pi-compass" aria-hidden="true"></span>
+    <h2>Choose your interests</h2>
+    <p>We’ll show people who share at least one of them.</p>
+    <p-button label="Edit interests" ariaLabel="Edit interests" icon="pi pi-sliders-h" (onClick)="openProfile.emit()" />
+  </div>
+} @else {
+  <div class="discover-tools">
+    <div class="field search">
+      <label for="people-search">Find people</label>
+      <input pInputText id="people-search" type="search" maxlength="100" placeholder="Search by name or username"
+        [ngModel]="query()" (ngModelChange)="search($event)">
+    </div>
+    @if (!inviting()) {
+      <p-button [label]="grouping() ? 'Cancel group' : 'New group'" [ariaLabel]="grouping() ? 'Cancel group' : 'New group'" [icon]="grouping() ? 'pi pi-times' : 'pi pi-users'"
+        severity="secondary" [outlined]="true" (onClick)="toggleGrouping()" />
+    }
+  </div>
+  @if (grouping()) {
+    <form class="group-form" #groupForm="ngForm" (ngSubmit)="group()">
+      <div class="field">
+        <label for="group-name">Group name</label>
+        <input pInputText id="group-name" name="title" [(ngModel)]="groupTitle" maxlength="120" required>
+      </div>
+      <div class="selected-people">
+        @for (match of selected(); track match.user.id) {
+          <button type="button" pButton [text]="true" size="small" (click)="pick(match)"
+            [attr.aria-label]="'Remove ' + match.user.displayName + ' from selection'">
+            {{ match.user.displayName }} <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        } @empty {
+          <span class="muted">Select up to 49 people.</span>
+        }
+      </div>
+      <p-button type="submit" label="Create group" [loading]="busy()" [disabled]="!selected().length || !groupTitle.trim() || busy()" />
+    </form>
+  }
+  @if (error()) {
+    <p class="feedback" role="alert">{{ error() }}</p>
+    <p-button label="Retry search" [text]="true" (onClick)="load(0)" />
+  }
+  <ul class="people" aria-label="People who share your interests">
+    @for (match of visible(); track match.user.id) {
+      <li class="person">
+        <p-avatar class="avatar" [label]="initials(match.user.displayName)" shape="circle" />
+        <div class="details">
+          <h3>{{ match.user.displayName }}</h3>
+          <p class="username">{{ '@' + match.user.username }}</p>
+          <div class="tags">
+            @for (interest of match.sharedInterests; track interest.id) {
+              <span>{{ interest.name }}</span>
+            }
+          </div>
+        </div>
+        <p-button [label]="grouping() ? (isSelected(match.user.id) ? 'Selected' : 'Select') : (inviting() ? 'Add' : 'Message')"
+          [outlined]="!isSelected(match.user.id)" [disabled]="busy()" size="small"
+          [ariaLabel]="(grouping() ? (isSelected(match.user.id) ? 'Deselect ' : 'Select ') : (inviting() ? 'Add ' : 'Message ')) + match.user.displayName"
+          (onClick)="pick(match)" />
+      </li>
+    } @empty {
+      @if (!pending() && !error() && nextOffset() === null) {
+        <li class="empty-state no-people">
+          <span class="empty-icon pi pi-users" aria-hidden="true"></span>
+          <h3>No matching people</h3>
+          <p>{{ query() ? 'Try a different name.' : 'People will appear here when they share one of your interests.' }}</p>
+        </li>
+      }
+    }
+  </ul>
+  @if (pending()) { <p class="muted" role="status">Finding people…</p> }
+  @if (nextOffset(); as offset) {
+    <p-button label="More people" [text]="true" [disabled]="pending()" (onClick)="load(offset)" />
+  }
+}

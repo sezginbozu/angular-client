@@ -1,0 +1,439 @@
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { ConfirmationService } from 'primeng/api';
+import { AvatarModule } from 'primeng/avatar';
+import { ButtonModule } from 'primeng/button';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
+import { InputTextModule } from 'primeng/inputtext';
+import { firstValueFrom } from 'rxjs';
+
+import { ChatApi, ChatConversation, chatError, ChatMessage, Interest, Profile } from '../chat/chat-api.service';
+import { compareMessages, conversationTitle, initials, mergeMessages } from '../chat/chat-view';
+import { DiscoverComponent } from '../discover/discover.component';
+import { ThreadComponent } from '../thread/thread.component';
+
+type Section = 'messages' | 'discover' | 'profile';
+const PAGE = 25;
+
+@Component({
+  selector: 'app-chat-workspace',
+  imports: [DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
+    DiscoverComponent, ThreadComponent],
+  providers: [ConfirmationService],
+  templateUrl: './workspace.component.html',
+  styleUrl: './workspace.component.css',
+})
+export class WorkspaceComponent implements OnInit, OnDestroy {
+  private readonly api = inject(ChatApi);
+  private readonly router = inject(Router);
+  private readonly confirmation = inject(ConfirmationService);
+  protected readonly initials = initials;
+  protected readonly section = signal<Section>('messages');
+  protected readonly profile = signal<Profile | null>(null);
+  protected readonly accountLoading = signal(false);
+  protected readonly accountError = signal('');
+  protected readonly notice = signal('');
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+  protected readonly connection = signal<'Connecting' | 'Live' | 'Reconnecting'>('Connecting');
+  protected readonly inbox = signal<ChatConversation[]>([]);
+  protected readonly inboxLoading = signal(false);
+  protected readonly inboxMore = signal(false);
+  protected readonly inboxQuery = signal('');
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly active = computed(() => this.inbox().find(conversation => conversation.id === this.selectedId()));
+  protected readonly filteredInbox = computed(() => {
+    const text = this.inboxQuery().trim().toLocaleLowerCase();
+    return this.inbox().filter(conversation => this.title(conversation).toLocaleLowerCase().includes(text));
+  });
+  protected readonly threadOpen = signal(false);
+  protected readonly messages = signal<ChatMessage[]>([]);
+  protected readonly historyLoading = signal(false);
+  protected readonly historyError = signal('');
+  protected readonly nextBefore = signal<string | null>(null);
+  protected readonly olderBusy = signal(false);
+  protected readonly interests = signal<Interest[]>([]);
+  protected readonly chosenInterests = signal<string[]>([]);
+  protected readonly groupVisible = signal(false);
+  protected readonly inviteVisible = signal(false);
+  protected readonly groupError = signal('');
+  protected readonly canManage = computed(() => this.active()?.myRole === 'OWNER' || this.active()?.myRole === 'ADMIN');
+  protected readonly memberIds = computed(() => this.active()?.participants.map(user => user.id) ?? []);
+  protected displayName = '';
+  protected groupTitle = '';
+  private socket?: WebSocket;
+  private reconnect?: ReturnType<typeof setTimeout>;
+  private poll?: ReturnType<typeof setInterval>;
+  private reconnectAttempts = 0;
+  private stopped = false;
+  private generation = 0;
+  private historyLoaded = false;
+  private inboxRevision = 0;
+  private pageOffset = 0;
+  private readonly readWatermarks = new Map<string, string>();
+
+  ngOnInit(): void {
+    void this.initialize();
+  }
+
+  ngOnDestroy(): void {
+    this.stopped = true;
+    this.generation++;
+    clearTimeout(this.reconnect);
+    clearInterval(this.poll);
+    this.socket?.close();
+  }
+
+  @HostListener('document:visibilitychange')
+  protected visibleAgain(): void {
+    this.markRead();
+  }
+
+  protected async initialize(): Promise<void> {
+    this.accountLoading.set(true);
+    this.accountError.set('');
+    try {
+      const profile = await firstValueFrom(this.api.profile());
+      if (this.stopped) return;
+      this.profile.set(profile);
+      this.displayName = profile.user.displayName;
+      this.chosenInterests.set(profile.interests.map(interest => interest.id));
+      if (!profile.interests.length) this.navigate('profile');
+      this.openSocket();
+      this.poll = setInterval(() => {
+        if (!document.hidden) void this.refreshInbox();
+      }, 20_000);
+      await this.refreshInbox();
+    } catch (error) {
+      if (!this.unauthorized(error)) this.accountError.set(chatError(error, 'Could not load your account. Is the chat server running?'));
+    } finally {
+      this.accountLoading.set(false);
+    }
+  }
+
+  protected navigate(section: Section): void {
+    this.section.set(section);
+    this.error.set('');
+    this.notice.set('');
+    if (section === 'profile' && this.interests().length === 0) void this.loadInterests();
+    if (section === 'messages') this.markRead();
+  }
+
+  protected title(conversation: ChatConversation): string {
+    return conversationTitle(conversation, this.profile()?.user.id ?? '');
+  }
+
+  protected async refreshInbox(more = false): Promise<void> {
+    if (this.stopped || (more && this.inboxLoading())) return;
+    const revision = ++this.inboxRevision;
+    const offset = more ? this.pageOffset : 0;
+    const limit = more ? PAGE : Math.min(100, Math.max(PAGE, offset || this.pageOffset));
+    this.inboxLoading.set(true);
+    try {
+      const conversations = await firstValueFrom(this.api.conversations(offset, limit));
+      if (this.stopped || revision !== this.inboxRevision) return;
+      this.pageOffset = offset + conversations.length;
+      this.inboxMore.set(conversations.length === limit);
+      if (more) {
+        conversations.forEach(conversation => this.saveSummary(conversation));
+      } else {
+        const known = this.active();
+        this.inbox.set(conversations);
+        if (known && !this.active()) {
+          try {
+            this.saveSummary(await firstValueFrom(this.api.conversation(known.id)));
+          } catch (error) {
+            if (this.selectedId() === known.id && error instanceof HttpErrorResponse && error.status === 404) {
+              this.closeThread();
+              this.error.set('You no longer have access to this conversation.');
+            } else {
+              this.unauthorized(error);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if (revision === this.inboxRevision && !this.unauthorized(error)) {
+        this.error.set(chatError(error, 'Could not refresh your conversations.'));
+      }
+    } finally {
+      if (revision === this.inboxRevision) this.inboxLoading.set(false);
+    }
+  }
+
+  protected select(conversation: ChatConversation): void {
+    this.section.set('messages');
+    this.threadOpen.set(true);
+    this.error.set('');
+    this.notice.set('');
+    this.groupVisible.set(false);
+    if (this.selectedId() !== conversation.id) {
+      this.generation++;
+      this.historyLoaded = false;
+      this.messages.set([]);
+      this.nextBefore.set(null);
+      this.selectedId.set(conversation.id);
+      this.olderBusy.set(false);
+    }
+    void this.loadHistory();
+  }
+
+  protected async loadHistory(older = false): Promise<void> {
+    const id = this.selectedId();
+    const before = older ? this.nextBefore() : null;
+    if (!id || (older && (!before || this.olderBusy()))) return;
+    const generation = this.generation;
+    const current = () => !this.stopped && generation === this.generation;
+    if (older) this.olderBusy.set(true);
+    else this.historyLoading.set(true);
+    this.historyError.set('');
+    try {
+      const page = await firstValueFrom(this.api.history(id, before ?? undefined));
+      if (!current()) return;
+      this.messages.update(messages => mergeMessages(messages, page.messages));
+      if (older || !this.historyLoaded) this.nextBefore.set(page.nextBefore);
+      this.historyLoaded = true;
+      this.markRead();
+    } catch (error) {
+      if (current() && !this.unauthorized(error)) {
+        this.historyError.set(chatError(error, 'Could not load conversation history.'));
+      }
+    } finally {
+      if (current()) {
+        if (older) this.olderBusy.set(false);
+        else this.historyLoading.set(false);
+      }
+    }
+  }
+
+  protected backToInbox(): void {
+    this.threadOpen.set(false);
+  }
+
+  protected async startChat(request: { ids: string[]; title?: string }): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const conversation = await firstValueFrom(this.api.create(request.title ? 'GROUP' : 'DIRECT', request.ids, request.title));
+      this.saveSummary(conversation);
+      this.select(conversation);
+    } catch (error) {
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not start this conversation.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async loadInterests(): Promise<void> {
+    try {
+      this.interests.set(await firstValueFrom(this.api.interests()));
+    } catch (error) {
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not load interests.'));
+    }
+  }
+
+  protected toggleInterest(id: string): void {
+    this.chosenInterests.update(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
+  }
+
+  protected async saveProfile(): Promise<void> {
+    const name = this.displayName.trim();
+    if (!name || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      this.profile.set(await firstValueFrom(this.api.saveProfile(name, this.chosenInterests())));
+      this.notice.set('Profile saved.');
+    } catch (error) {
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not save your profile.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected openGroup(): void {
+    this.groupTitle = this.active()?.title ?? '';
+    this.groupError.set('');
+    this.inviteVisible.set(false);
+    this.groupVisible.set(true);
+  }
+
+  protected renameGroup(): void {
+    const name = this.groupTitle.trim();
+    if (name) void this.updateGroup(id => firstValueFrom(this.api.renameGroup(id, name)));
+  }
+
+  protected invite(id: string): void {
+    void this.updateGroup(conversationId => firstValueFrom(this.api.invite(conversationId, id)));
+  }
+
+  protected confirmRemove(id: string, name: string): void {
+    this.confirmation.confirm({
+      header: 'Remove member?',
+      message: name + ' will lose access to this group.',
+      acceptLabel: 'Remove', rejectLabel: 'Cancel', acceptButtonProps: { severity: 'danger' },
+      accept: () => void this.updateGroup(conversationId => firstValueFrom(this.api.remove(conversationId, id))),
+    });
+  }
+
+  protected confirmLeave(): void {
+    this.confirmation.confirm({
+      header: 'Leave group?',
+      message: 'You’ll lose access to this conversation.',
+      acceptLabel: 'Leave', rejectLabel: 'Cancel', acceptButtonProps: { severity: 'danger' },
+      accept: () => void this.updateGroup(async id => {
+        await firstValueFrom(this.api.leave(id));
+        this.inbox.update(list => list.filter(conversation => conversation.id !== id));
+        this.closeThread();
+      }),
+    });
+  }
+
+  protected async logout(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await firstValueFrom(this.api.logout());
+      await this.router.navigateByUrl('/sign-in', { replaceUrl: true });
+    } catch (error) {
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not sign out. Try again.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected acceptMessage(message: ChatMessage): void {
+    if (this.stopped) return;
+    if (this.selectedId() === message.conversationId) {
+      this.messages.update(previous => mergeMessages(previous, [message]));
+    }
+    const summary = this.inbox().find(conversation => conversation.id === message.conversationId);
+    if (!summary) {
+      void firstValueFrom(this.api.conversation(message.conversationId)).then(conversation => {
+        if (!this.stopped) this.saveSummary(conversation);
+      }).catch(error => this.unauthorized(error));
+    } else if (!summary.lastMessage || compareMessages(message, summary.lastMessage) >= 0) {
+      const latest = mergeMessages(summary.lastMessage ? [summary.lastMessage] : [], [message]).at(-1) ?? message;
+      const isNew = latest.id !== summary.lastMessage?.id && latest.senderId !== this.profile()?.user.id && !latest.deletedAt;
+      this.saveSummary({ ...summary, lastMessage: latest, unread: summary.unread || isNew });
+    }
+    this.markRead();
+  }
+
+  private saveSummary(summary: ChatConversation): void {
+    this.inbox.update(list => {
+      const next = [summary, ...list.filter(conversation => conversation.id !== summary.id)];
+      return next.sort((a, b) => {
+        if (!a.lastMessage || !b.lastMessage) return a.lastMessage ? -1 : b.lastMessage ? 1 : 0;
+        return compareMessages(b.lastMessage, a.lastMessage);
+      });
+    });
+  }
+
+  private async updateGroup(action: (id: string) => Promise<ChatConversation | void>): Promise<void> {
+    const id = this.selectedId();
+    if (!id || this.busy()) return;
+    this.busy.set(true);
+    this.groupError.set('');
+    try {
+      const conversation = await action(id);
+      if (conversation) this.saveSummary(conversation);
+    } catch (error) {
+      if (!this.unauthorized(error)) this.groupError.set(chatError(error, 'Could not update this group.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private closeThread(): void {
+    this.generation++;
+    this.selectedId.set(null);
+    this.threadOpen.set(false);
+    this.groupVisible.set(false);
+    this.messages.set([]);
+    this.nextBefore.set(null);
+    this.historyLoading.set(false);
+    this.olderBusy.set(false);
+  }
+
+  private openSocket(): void {
+    if (this.stopped) return;
+    const socket = this.api.live(message => this.acceptMessage(message));
+    this.socket = socket;
+    socket.addEventListener('open', () => {
+      if (this.stopped || this.socket !== socket) return;
+      const reconnecting = this.reconnectAttempts > 0;
+      this.reconnectAttempts = 0;
+      this.connection.set('Live');
+      if (reconnecting) {
+        void this.refreshInbox();
+        void this.recoverHistory();
+      }
+    });
+    socket.addEventListener('close', () => {
+      if (this.stopped || this.socket !== socket) return;
+      this.connection.set('Reconnecting');
+      const delay = Math.min(20_000, 1000 * 2 ** Math.min(5, this.reconnectAttempts++));
+      this.reconnect = setTimeout(() => {
+        if (!this.stopped) {
+          void this.refreshInbox();
+          this.openSocket();
+        }
+      }, delay + Math.random() * 250);
+    });
+  }
+
+  private async recoverHistory(): Promise<void> {
+    const id = this.selectedId();
+    const generation = this.generation;
+    if (!id) return;
+    // Re-read the loaded portion as well as new messages to recover edits and deletions made offline.
+    const oldest = this.messages()[0];
+    let before: string | undefined;
+    let next: string | null;
+    try {
+      do {
+        const page = await firstValueFrom(this.api.history(id, before));
+        if (this.stopped || generation !== this.generation) return;
+        this.messages.update(messages => mergeMessages(messages, page.messages));
+        next = page.nextBefore;
+        before = next ?? undefined;
+        if (!oldest || page.messages.some(message => compareMessages(message, oldest) <= 0)) break;
+      } while (before);
+      if (this.nextBefore() === null && this.messages().length <= 50) this.nextBefore.set(next);
+      this.markRead();
+    } catch (error) {
+      if (generation === this.generation && !this.unauthorized(error)) {
+        this.historyError.set(chatError(error, 'Could not sync missed messages.'));
+      }
+    }
+  }
+
+  private markRead(): void {
+    const conversation = this.active();
+    const latest = this.messages().at(-1);
+    if (!conversation || !latest || !conversation.unread || this.section() !== 'messages'
+        || !this.threadOpen() || document.hidden || this.readWatermarks.get(conversation.id) === latest.id) return;
+    this.readWatermarks.set(conversation.id, latest.id);
+    void firstValueFrom(this.api.read(conversation.id, latest.id)).then(() => {
+      this.inbox.update(list => list.map(item => item.id === conversation.id && (!item.lastMessage
+        || compareMessages(item.lastMessage, latest) <= 0) ? { ...item, unread: false } : item));
+    }).catch(error => {
+      if (this.readWatermarks.get(conversation.id) === latest.id) this.readWatermarks.delete(conversation.id);
+      this.unauthorized(error);
+    });
+  }
+
+  private unauthorized(error: unknown): boolean {
+    if (!(error instanceof HttpErrorResponse) || error.status !== 401) return false;
+    if (!this.stopped) void this.router.navigateByUrl('/sign-in', { replaceUrl: true });
+    return true;
+  }
+}

@@ -1,0 +1,86 @@
+<header class="thread-header">
+  <p-button class="mobile-back" icon="pi pi-arrow-left" ariaLabel="Back to conversations"
+    [text]="true" [rounded]="true" (onClick)="back.emit()" />
+  <p-avatar class="avatar" [label]="initials(title())" shape="circle" />
+  <div class="heading">
+    <h2>{{ title() }}</h2>
+    @if (conversation().type === 'GROUP') {
+      <span>{{ conversation().participants.length }} members</span>
+    } @else if (peer(); as user) {
+      <span>{{ '@' + user.username }}</span>
+    }
+  </div>
+  @if (conversation().type === 'GROUP') {
+    <p-button icon="pi pi-users" ariaLabel="Group members and settings" [text]="true" [rounded]="true" (onClick)="showGroup.emit()" />
+  }
+</header>
+<div #transcript class="transcript" role="log" aria-label="Conversation messages" (scroll)="updateScroll($event)" tabindex="0">
+  @if (loading()) {
+    <p class="thread-note" role="status">Loading messages…</p>
+  }
+  @if (historyError()) {
+    <div class="thread-note">
+      <p class="feedback" role="alert">{{ historyError() }}</p>
+      <p-button label="Retry history" [text]="true" (onClick)="reload.emit()" />
+    </div>
+  }
+  @if (hasOlder()) {
+    <p-button class="thread-note" label="Load older messages" [text]="true" [loading]="olderBusy()" (onClick)="loadOlder.emit()" />
+  }
+  @for (message of messages(); track message.id) {
+    <article class="message" [class.own]="message.senderId === ownId()">
+      <div class="bubble">
+        @if (message.senderId !== ownId() && conversation().type === 'GROUP') {
+          <span class="sender">{{ name(message) }}</span>
+        }
+        @if (message.replyToId; as replyId) {
+          <blockquote>
+            @if (messageById().get(replyId); as quoted) {
+              <strong>{{ name(quoted) }}</strong>
+              <span>{{ quoted.deletedAt ? 'Deleted message' : quoted.text }}</span>
+            } @else {
+              <span>Earlier message</span>
+            }
+          </blockquote>
+        }
+        @if (message.deletedAt) {
+          <p class="deleted">Message deleted</p>
+        } @else {
+          <p>{{ message.text }}</p>
+        }
+        <div class="metadata">
+          @if (message.editedAt && !message.deletedAt) { <span>Edited</span> }
+          <time [attr.datetime]="message.sentAt" [title]="(message.sentAt | date:'medium') ?? ''">{{ message.sentAt | date:'shortTime' }}</time>
+        </div>
+      </div>
+      @if (!message.deletedAt) {
+        <div class="message-actions">
+          <p-button icon="pi pi-reply" ariaLabel="Reply to message" size="small" [text]="true" [rounded]="true" (onClick)="replyTo(message)" />
+          @if (message.senderId === ownId()) {
+            <p-button icon="pi pi-pencil" ariaLabel="Edit message" size="small" [text]="true" [rounded]="true" (onClick)="edit(message)" />
+            <p-button icon="pi pi-trash" ariaLabel="Delete message" size="small" [text]="true" [rounded]="true" (onClick)="confirmDelete(message)" />
+          }
+        </div>
+      }
+    </article>
+  } @empty {
+    @if (!loading() && !historyError()) { <p class="thread-note">Send the first message.</p> }
+  }
+</div>
+<footer class="compose">
+  @if (error()) { <p class="feedback" role="alert">{{ error() }}</p> }
+  @if (context(); as current) {
+    <div class="context">
+      <span>{{ current.kind === 'edit' ? 'Editing message' : 'Replying to ' + name(current.message) }}</span>
+      <p>{{ current.message.text }}</p>
+      <p-button icon="pi pi-times" ariaLabel="Cancel reply or edit" [text]="true" [rounded]="true" (onClick)="cancelContext()" />
+    </div>
+  }
+  <form (ngSubmit)="submit()">
+    <label class="visually-hidden" for="chat-composer">Message</label>
+    <textarea #composer pTextarea id="chat-composer" name="message" rows="1" maxlength="4096" placeholder="Write a message"
+      [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown)="keydown($event)" [disabled]="busy()"></textarea>
+    <p-button type="submit" [icon]="context()?.kind === 'edit' ? 'pi pi-check' : 'pi pi-send'"
+      [label]="context()?.kind === 'edit' ? 'Save' : 'Send'" [ariaLabel]="context()?.kind === 'edit' ? 'Save' : 'Send'" [loading]="busy()" [disabled]="!draft().trim() || busy()" />
+  </form>
+</footer>

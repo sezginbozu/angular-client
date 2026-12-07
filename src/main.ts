@@ -25,7 +25,7 @@ bootstrapApplication(App, {
     providePrimeNG({ theme: { preset: Socialize, options: { darkModeSelector: false } } }),
     provideRouter([
       { path: 'sign-in', loadComponent: () => import('./app/auth/auth.component').then(m => m.AuthComponent) },
-      { path: 'messages', loadComponent: () => import('./app/chat/workspace.component').then(m => m.WorkspaceComponent) },
+      { path: 'messages', loadComponent: () => import('./app/workspace/workspace.component').then(m => m.WorkspaceComponent) },
       { path: '', pathMatch: 'full', redirectTo: 'messages' },
       { path: '**', redirectTo: 'messages' },
     ]),
