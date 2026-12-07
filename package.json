@@ -2,12 +2,17 @@
   "name": "soci-all-ize",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": "^20.19.0 || ^22.12.0 || ^24.0.0" },
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || ^24.0.0"
+  },
   "scripts": {
     "start": "ng serve",
-    "build": "ng build"
+    "build": "ng build",
+    "check:projects": "npm run check --workspaces"
   },
   "dependencies": {
+    "@soci-all-ize/auth": "0.1.0",
+    "@soci-all-ize/workspace": "0.1.0",
     "@angular/cdk": "21.2.14",
     "@angular/common": "21.2.27",
     "@angular/compiler": "21.2.27",
@@ -26,5 +31,8 @@
     "@angular/cli": "21.2.32",
     "@angular/compiler-cli": "21.2.27",
     "typescript": "~5.9.3"
-  }
+  },
+  "workspaces": [
+    "projects/*"
+  ]
 }

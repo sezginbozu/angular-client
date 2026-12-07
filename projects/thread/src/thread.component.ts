@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgFor, NgIf } from '@angular/common';
 import { Component, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
@@ -6,16 +6,16 @@ import { ButtonModule } from 'primeng/button';
 import { ConfirmationService } from 'primeng/api';
 import { TextareaModule } from 'primeng/textarea';
 import { firstValueFrom } from 'rxjs';
-import { ChatApi, ChatConversation, chatError, ChatMessage } from '../chat/chat-api.service';
-import { conversationTitle, initials, newMessageId } from '../chat/chat-view';
+import { ChatApi, ChatConversation, chatError, ChatMessage, conversationTitle, initials, newMessageId, trackById } from '@soci-all-ize/chat';
 
 @Component({
   selector: 'app-chat-thread',
-  imports: [DatePipe, FormsModule, AvatarModule, ButtonModule, TextareaModule],
+  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, TextareaModule],
   templateUrl: './thread.component.html',
   styleUrl: './thread.component.css',
 })
 export class ThreadComponent {
+  protected readonly trackById = trackById;
   private readonly api = inject(ChatApi);
   private readonly confirmation = inject(ConfirmationService);
   readonly conversation = input.required<ChatConversation>();

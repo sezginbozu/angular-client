@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgFor, NgIf } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -11,23 +11,23 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 
-import { ChatApi, ChatConversation, chatError, ChatMessage, Interest, Profile } from '../chat/chat-api.service';
-import { compareMessages, conversationTitle, initials, mergeMessages } from '../chat/chat-view';
-import { DiscoverComponent } from '../discover/discover.component';
-import { ThreadComponent } from '../thread/thread.component';
+import { ChatApi, ChatConversation, chatError, ChatMessage, Interest, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
+import { DiscoverModule } from '@soci-all-ize/discover';
+import { ThreadModule } from '@soci-all-ize/thread';
 
 type Section = 'messages' | 'discover' | 'profile';
 const PAGE = 25;
 
 @Component({
   selector: 'app-chat-workspace',
-  imports: [DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
-    DiscoverComponent, ThreadComponent],
+  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
+    DiscoverModule, ThreadModule],
   providers: [ConfirmationService],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
 })
 export class WorkspaceComponent implements OnInit, OnDestroy {
+  protected readonly trackById = trackById;
   private readonly api = inject(ChatApi);
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);

@@ -1,0 +1,17 @@
+{
+  "name": "@soci-all-ize/discover",
+  "version": "0.1.0",
+  "private": true,
+  "exports": "./src/public-api.ts",
+  "scripts": {
+    "check": "ngc -p tsconfig.lib.json"
+  },
+  "dependencies": {
+    "@angular/common": "21.2.27",
+    "@angular/core": "21.2.27",
+    "rxjs": "7.8.2",
+    "@angular/forms": "21.2.27",
+    "primeng": "21.1.10",
+    "@soci-all-ize/chat": "0.1.0"
+  }
+}

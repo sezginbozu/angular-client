@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
-import { ChatApi, chatError } from '../chat/chat-api.service';
+import { ChatApi, chatError } from '@soci-all-ize/chat';
 
 @Component({
   selector: 'app-auth',

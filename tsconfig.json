@@ -3,6 +3,9 @@
     "target": "ES2022",
     "module": "preserve",
     "moduleResolution": "bundler",
+    "paths": {
+      "@soci-all-ize/*": ["./projects/*/src/public-api.ts"]
+    },
     "strict": true,
     "isolatedModules": true,
     "experimentalDecorators": true,
@@ -12,6 +15,5 @@
   "angularCompilerOptions": {
     "strictInjectionParameters": true,
     "strictTemplates": true
-  },
-  "files": ["src/main.ts"]
+  }
 }

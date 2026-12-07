@@ -5,8 +5,7 @@ import { AvatarModule } from 'primeng/avatar';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
-import { ChatApi, chatError, Match } from './chat-api.service';
-import { initials, trackById } from './chat-view';
+import { ChatApi, chatError, Match, initials, trackById } from '@soci-all-ize/chat';
 
 @Component({
   selector: 'app-discover',

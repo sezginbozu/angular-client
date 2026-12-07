@@ -24,8 +24,8 @@ bootstrapApplication(App, {
     provideHttpClient(),
     providePrimeNG({ theme: { preset: Socialize, options: { darkModeSelector: false } } }),
     provideRouter([
-      { path: 'sign-in', loadComponent: () => import('./app/auth/auth.component').then(m => m.AuthComponent) },
-      { path: 'messages', loadComponent: () => import('./app/workspace/workspace.component').then(m => m.WorkspaceComponent) },
+      { path: 'sign-in', loadChildren: () => import('@soci-all-ize/auth').then(m => m.AuthModule) },
+      { path: 'messages', loadChildren: () => import('@soci-all-ize/workspace').then(m => m.WorkspaceModule) },
       { path: '', pathMatch: 'full', redirectTo: 'messages' },
       { path: '**', redirectTo: 'messages' },
     ]),
