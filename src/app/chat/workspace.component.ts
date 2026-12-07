@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgFor, NgIf } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +12,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 
 import { ChatApi, ChatConversation, chatError, ChatMessage, Interest, Profile } from './chat-api.service';
-import { compareMessages, conversationTitle, initials, mergeMessages } from './chat-view';
+import { compareMessages, conversationTitle, initials, mergeMessages, trackById } from './chat-view';
 import { DiscoverComponent } from './discover.component';
 import { ThreadComponent } from './thread.component';
 
@@ -21,13 +21,14 @@ const PAGE = 25;
 
 @Component({
   selector: 'app-chat-workspace',
-  imports: [DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
+  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
     DiscoverComponent, ThreadComponent],
   providers: [ConfirmationService],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
 })
 export class WorkspaceComponent implements OnInit, OnDestroy {
+  protected readonly trackById = trackById;
   private readonly api = inject(ChatApi);
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);

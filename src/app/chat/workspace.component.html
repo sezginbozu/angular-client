@@ -1,4 +1,4 @@
-@if (profile(); as current) {
+<ng-container *ngIf="profile() as current; else elseBlock1">
   <div class="workspace">
     <header class="topbar">
       <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
@@ -18,8 +18,8 @@
         <p-button icon="pi pi-sign-out" [text]="true" [rounded]="true" ariaLabel="Sign out" [disabled]="busy()" (onClick)="logout()" />
       </div>
     </header>
-    @if (error()) { <p class="feedback workspace-feedback" role="alert">{{ error() }}</p> }
-    @if (section() === 'messages') {
+    <ng-container *ngIf="error()"> <p class="feedback workspace-feedback" role="alert">{{ error() }}</p> </ng-container>
+    <ng-container *ngIf="section() === 'messages'; else elseBlock2">
       <main class="messenger" [class.thread-open]="threadOpen()">
         <aside class="sidebar" aria-labelledby="inbox-title">
           <div class="inbox-heading">
@@ -35,61 +35,62 @@
               [ngModel]="inboxQuery()" (ngModelChange)="inboxQuery.set($event)">
           </div>
           <ul class="inbox" aria-label="Conversations">
-            @for (conversation of filteredInbox(); track conversation.id) {
+            <ng-container *ngFor="let conversation of filteredInbox(); trackBy: trackById">
               <li>
                 <button class="inbox-item" type="button" [attr.aria-current]="active()?.id === conversation.id ? 'true' : null"
                   (click)="select(conversation)">
-                  @if (conversation.type === 'GROUP') {
+                  <ng-container *ngIf="conversation.type === 'GROUP'; else elseBlock4">
                     <p-avatar class="avatar" icon="pi pi-users" shape="circle" />
-                  } @else {
+                  </ng-container> <ng-template #elseBlock4>
                     <p-avatar class="avatar" [label]="initials(title(conversation))" shape="circle" />
-                  }
+                  </ng-template>
                   <span class="inbox-copy">
                     <strong>{{ title(conversation) }}</strong>
                     <span>{{ conversation.lastMessage?.deletedAt ? 'Message deleted' : conversation.lastMessage?.text || 'No messages yet' }}</span>
                   </span>
                   <span class="inbox-meta">
-                    @if (conversation.lastMessage; as last) { <time [attr.datetime]="last.sentAt">{{ last.sentAt | date:'shortTime' }}</time> }
-                    @if (conversation.unread) { <span class="unread" title="Unread"><span class="visually-hidden">Unread</span></span> }
+                    <ng-container *ngIf="conversation.lastMessage as last"> <time [attr.datetime]="last.sentAt">{{ last.sentAt | date:'shortTime' }}</time> </ng-container>
+                    <ng-container *ngIf="conversation.unread"> <span class="unread" title="Unread"><span class="visually-hidden">Unread</span></span> </ng-container>
                   </span>
                 </button>
               </li>
-            } @empty {
-              @if (!inboxLoading()) {
+            </ng-container>
+            <ng-container *ngIf="!filteredInbox().length">
+              <ng-container *ngIf="!inboxLoading()">
                 <li class="inbox-empty muted">{{ inboxQuery() ? 'No conversations match.' : 'No conversations yet.' }}</li>
-              }
-            }
+              </ng-container>
+            </ng-container>
           </ul>
-          @if (inboxLoading() && !inbox().length) { <p class="inbox-empty muted" role="status">Loading conversations…</p> }
-          @if (inboxMore()) {
+          <ng-container *ngIf="inboxLoading() &amp;&amp; !inbox().length"> <p class="inbox-empty muted" role="status">Loading conversations…</p> </ng-container>
+          <ng-container *ngIf="inboxMore()">
             <p-button class="inbox-footer" label="More conversations" [text]="true" [loading]="inboxLoading()" (onClick)="refreshInbox(true)" />
-          }
+          </ng-container>
         </aside>
         <section class="conversation-panel" aria-label="Active conversation">
-          @if (active(); as selected) {
-            @for (conversation of [selected]; track conversation.id) {
+          <ng-container *ngIf="active() as selected; else elseBlock5">
+            <ng-container *ngFor="let conversation of [selected]; trackBy: trackById">
               <app-chat-thread [conversation]="conversation" [ownId]="current.user.id" [messages]="messages()"
                 [loading]="historyLoading()" [historyError]="historyError()" [hasOlder]="!!nextBefore()" [olderBusy]="olderBusy()"
                 (changed)="acceptMessage($event)" (back)="backToInbox()" (loadOlder)="loadHistory(true)"
                 (reload)="loadHistory()" (showGroup)="openGroup()" />
-            }
-          } @else {
+            </ng-container>
+          </ng-container> <ng-template #elseBlock5>
             <div class="thread-placeholder empty-state">
               <span class="empty-icon pi pi-comments" aria-hidden="true"></span>
               <h2>{{ inbox().length ? 'Open a conversation' : 'Start a conversation' }}</h2>
               <p>{{ inbox().length ? 'Choose a conversation to read and reply.' : 'Find people who share your interests.' }}</p>
               <p-button label="Discover people" ariaLabel="Discover people" icon="pi pi-compass" (onClick)="navigate('discover')" />
             </div>
-          }
+          </ng-template>
         </section>
       </main>
-    } @else if (section() === 'discover') {
+    </ng-container> <ng-template #elseBlock2><ng-container *ngIf="section() === 'discover'; else elseBlock3">
       <main class="work-page">
         <h1>Discover people</h1>
         <app-discover [hasInterests]="current.interests.length > 0" [busy]="busy()"
           (startChat)="startChat($event)" (openProfile)="navigate('profile')" />
       </main>
-    } @else {
+    </ng-container> <ng-template #elseBlock3>
       <main class="work-page">
         <h1>Profile</h1>
         <form class="profile-form" (ngSubmit)="saveProfile()">
@@ -105,78 +106,79 @@
             <legend>Interests</legend>
             <p class="muted">Choose the interests you want to use to find people.</p>
             <div class="interest-grid">
-              @for (interest of interests(); track interest.id) {
+              <ng-container *ngFor="let interest of interests(); trackBy: trackById">
                 <button pButton type="button" size="small" [outlined]="!chosenInterests().includes(interest.id)"
                   [attr.aria-pressed]="chosenInterests().includes(interest.id)" (click)="toggleInterest(interest.id)">
-                  @if (chosenInterests().includes(interest.id)) { <i class="pi pi-check" aria-hidden="true"></i> }
+                  <ng-container *ngIf="chosenInterests().includes(interest.id)"> <i class="pi pi-check" aria-hidden="true"></i> </ng-container>
                   {{ interest.name }}
                 </button>
-              } @empty {
+              </ng-container>
+              <ng-container *ngIf="!interests().length">
                 <p-button label="Reload interests" [text]="true" (onClick)="loadInterests()" />
-              }
+              </ng-container>
             </div>
           </fieldset>
           <div class="action-row">
             <p-button type="submit" label="Save profile" [loading]="busy()" [disabled]="!displayName.trim() || busy()" />
-            @if (current.interests.length) {
+            <ng-container *ngIf="current.interests.length">
               <p-button label="Discover people" [text]="true" (onClick)="navigate('discover')" />
-            }
-            @if (notice()) { <span role="status">{{ notice() }}</span> }
+            </ng-container>
+            <ng-container *ngIf="notice()"> <span role="status">{{ notice() }}</span> </ng-container>
           </div>
         </form>
       </main>
-    }
+    </ng-template></ng-template>
   </div>
 
   <p-dialog header="Group details" closeAriaLabel="Close group details" [modal]="true" [draggable]="false" [visible]="groupVisible()"
     (visibleChange)="groupVisible.set($event)" [style]="{ width: 'min(36rem, 94vw)' }">
-    @if (active(); as group) {
+    <ng-container *ngIf="active() as group">
       <div class="group-details">
-        @if (groupError()) { <p class="feedback" role="alert">{{ groupError() }}</p> }
-        @if (canManage()) {
+        <ng-container *ngIf="groupError()"> <p class="feedback" role="alert">{{ groupError() }}</p> </ng-container>
+        <ng-container *ngIf="canManage(); else elseBlock6">
           <form class="group-rename" (ngSubmit)="renameGroup()">
             <div class="field"><label for="rename-group">Group name</label>
               <input pInputText id="rename-group" name="groupTitle" [(ngModel)]="groupTitle" maxlength="120" required>
             </div>
             <p-button type="submit" label="Save name" size="small" [disabled]="!groupTitle.trim() || busy()" />
           </form>
-        } @else {
+        </ng-container> <ng-template #elseBlock6>
           <h2>{{ title(group) }}</h2>
-        }
+        </ng-template>
         <h3>Members</h3>
         <ul class="members">
-          @for (member of group.participants; track member.id) {
+          <ng-container *ngFor="let member of group.participants; trackBy: trackById">
             <li>
               <p-avatar class="avatar" [label]="initials(member.displayName)" shape="circle" />
               <span>{{ member.displayName }}{{ member.id === current.user.id ? ' (you)' : '' }}</span>
-              @if (canManage() && member.id !== current.user.id && (group.myRole === 'OWNER' || !group.managerIds.includes(member.id))) {
+              <ng-container *ngIf="canManage() &amp;&amp; member.id !== current.user.id &amp;&amp; (group.myRole === 'OWNER' || !group.managerIds.includes(member.id))">
                 <p-button icon="pi pi-user-minus" size="small" [text]="true" [ariaLabel]="'Remove ' + member.displayName" (onClick)="confirmRemove(member.id, member.displayName)" />
-              }
+              </ng-container>
             </li>
-          }
+          </ng-container>
         </ul>
         <div class="action-row">
-          @if (canManage()) {
+          <ng-container *ngIf="canManage()">
             <p-button [label]="inviteVisible() ? 'Hide people' : 'Add member'" [ariaLabel]="inviteVisible() ? 'Hide people' : 'Add member'" icon="pi pi-user-plus" [text]="true"
               (onClick)="inviteVisible.set(!inviteVisible())" />
-          }
+          </ng-container>
           <p-button label="Leave group" severity="danger" [text]="true" [disabled]="busy()" (onClick)="confirmLeave()" />
         </div>
-        @if (inviteVisible()) {
+        <ng-container *ngIf="inviteVisible()">
           <app-discover [hasInterests]="current.interests.length > 0" [inviting]="true" [busy]="busy()" [excludedIds]="memberIds()"
             (startChat)="invite($event.ids[0])" (openProfile)="groupVisible.set(false); navigate('profile')" />
-        }
+        </ng-container>
       </div>
-    }
+    </ng-container>
   </p-dialog>
   <p-confirmdialog />
-} @else {
+</ng-container> <ng-template #elseBlock1>
   <main class="session">
     <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
-    @if (accountLoading()) { <p role="status" class="muted">Opening your workspace…</p> }
-    @if (accountError()) {
+    <ng-container *ngIf="accountLoading()"> <p role="status" class="muted">Opening your workspace…</p> </ng-container>
+    <ng-container *ngIf="accountError()">
       <p class="feedback" role="alert">{{ accountError() }}</p>
       <p-button label="Retry" (onClick)="initialize()" />
-    }
+    </ng-container>
   </main>
-}
+</ng-template>

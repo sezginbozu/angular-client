@@ -1,3 +1,4 @@
+import { NgFor, NgIf } from '@angular/common';
 import { Component, computed, inject, input, OnDestroy, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
@@ -5,15 +6,20 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 import { ChatApi, chatError, Match } from './chat-api.service';
-import { initials } from './chat-view';
+import { initials, trackById } from './chat-view';
 
 @Component({
   selector: 'app-discover',
-  imports: [FormsModule, AvatarModule, ButtonModule, InputTextModule],
+  imports: [NgFor, NgIf, FormsModule, AvatarModule, ButtonModule, InputTextModule],
   templateUrl: './discover.component.html',
   styleUrl: './discover.component.css',
 })
 export class DiscoverComponent implements OnInit, OnDestroy {
+  protected readonly trackById = trackById;
+
+  protected trackByUserId(_index: number, match: { user: { id: string } }): string {
+    return match.user.id;
+  }
   private readonly api = inject(ChatApi);
   readonly hasInterests = input.required<boolean>();
   readonly inviting = input(false);
