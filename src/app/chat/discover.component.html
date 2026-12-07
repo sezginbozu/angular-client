@@ -1,23 +1,23 @@
-<ng-container *ngIf="!hasInterests(); else elseBlock1">
+@if (!hasInterests()) {
   <div class="empty-state">
     <span class="empty-icon pi pi-compass" aria-hidden="true"></span>
     <h2>Choose your interests</h2>
     <p>We’ll show people who share at least one of them.</p>
     <p-button label="Edit interests" ariaLabel="Edit interests" icon="pi pi-sliders-h" (onClick)="openProfile.emit()" />
   </div>
-</ng-container> <ng-template #elseBlock1>
+} @else {
   <div class="discover-tools">
     <div class="field search">
       <label for="people-search">Find people</label>
       <input pInputText id="people-search" type="search" maxlength="100" placeholder="Search by name or username"
         [ngModel]="query()" (ngModelChange)="search($event)">
     </div>
-    <ng-container *ngIf="!inviting()">
+    @if (!inviting()) {
       <p-button [label]="grouping() ? 'Cancel group' : 'New group'" [ariaLabel]="grouping() ? 'Cancel group' : 'New group'" [icon]="grouping() ? 'pi pi-times' : 'pi pi-users'"
         severity="secondary" [outlined]="true" (onClick)="toggleGrouping()" />
-    </ng-container>
+    }
   </div>
-  <ng-container *ngIf="grouping()">
+  @if (grouping()) {
     <form class="group-form" #groupForm="ngForm" (ngSubmit)="group()">
       <div class="field">
         <label for="group-name">Group name</label>
@@ -35,11 +35,11 @@
       </div>
       <p-button type="submit" label="Create group" [loading]="busy()" [disabled]="!selected().length || !groupTitle.trim() || busy()" />
     </form>
-  </ng-container>
-  <ng-container *ngIf="error()">
+  }
+  @if (error()) {
     <p class="feedback" role="alert">{{ error() }}</p>
     <p-button label="Retry search" [text]="true" (onClick)="load(0)" />
-  </ng-container>
+  }
   <ul class="people" aria-label="People who share your interests">
     @for (match of visible(); track match.user.id) {
       <li class="person">
@@ -59,17 +59,17 @@
           (onClick)="pick(match)" />
       </li>
     } @empty {
-      <ng-container *ngIf="!pending() &amp;&amp; !error() &amp;&amp; nextOffset() === null">
+      @if (!pending() && !error() && nextOffset() === null) {
         <li class="empty-state no-people">
           <span class="empty-icon pi pi-users" aria-hidden="true"></span>
           <h3>No matching people</h3>
           <p>{{ query() ? 'Try a different name.' : 'People will appear here when they share one of your interests.' }}</p>
         </li>
-      </ng-container>
+      }
     }
   </ul>
-  <ng-container *ngIf="pending()"> <p class="muted" role="status">Finding people…</p> </ng-container>
-  <ng-container *ngIf="nextOffset() as offset">
+  @if (pending()) { <p class="muted" role="status">Finding people…</p> }
+  @if (nextOffset(); as offset) {
     <p-button label="More people" [text]="true" [disabled]="pending()" (onClick)="load(offset)" />
-  </ng-container>
-</ng-template>
+  }
+}

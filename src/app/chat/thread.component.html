@@ -4,78 +4,78 @@
   <p-avatar class="avatar" [label]="initials(title())" shape="circle" />
   <div class="heading">
     <h2>{{ title() }}</h2>
-    <ng-container *ngIf="conversation().type === 'GROUP'; else elseBlock1">
+    @if (conversation().type === 'GROUP') {
       <span>{{ conversation().participants.length }} members</span>
-    </ng-container> <ng-template #elseBlock1><ng-container *ngIf="peer() as user">
+    } @else if (peer(); as user) {
       <span>{{ '@' + user.username }}</span>
-    </ng-container></ng-template>
+    }
   </div>
-  <ng-container *ngIf="conversation().type === 'GROUP'">
+  @if (conversation().type === 'GROUP') {
     <p-button icon="pi pi-users" ariaLabel="Group members and settings" [text]="true" [rounded]="true" (onClick)="showGroup.emit()" />
-  </ng-container>
+  }
 </header>
 <div #transcript class="transcript" role="log" aria-label="Conversation messages" (scroll)="updateScroll($event)" tabindex="0">
-  <ng-container *ngIf="loading()">
+  @if (loading()) {
     <p class="thread-note" role="status">Loading messages…</p>
-  </ng-container>
-  <ng-container *ngIf="historyError()">
+  }
+  @if (historyError()) {
     <div class="thread-note">
       <p class="feedback" role="alert">{{ historyError() }}</p>
       <p-button label="Retry history" [text]="true" (onClick)="reload.emit()" />
     </div>
-  </ng-container>
-  <ng-container *ngIf="hasOlder()">
+  }
+  @if (hasOlder()) {
     <p-button class="thread-note" label="Load older messages" [text]="true" [loading]="olderBusy()" (onClick)="loadOlder.emit()" />
-  </ng-container>
+  }
   @for (message of messages(); track message.id) {
     <article class="message" [class.own]="message.senderId === ownId()">
       <div class="bubble">
-        <ng-container *ngIf="message.senderId !== ownId() &amp;&amp; conversation().type === 'GROUP'">
+        @if (message.senderId !== ownId() && conversation().type === 'GROUP') {
           <span class="sender">{{ name(message) }}</span>
-        </ng-container>
-        <ng-container *ngIf="message.replyToId as replyId">
+        }
+        @if (message.replyToId; as replyId) {
           <blockquote>
-            <ng-container *ngIf="messageById().get(replyId) as quoted; else elseBlock2">
+            @if (messageById().get(replyId); as quoted) {
               <strong>{{ name(quoted) }}</strong>
               <span>{{ quoted.deletedAt ? 'Deleted message' : quoted.text }}</span>
-            </ng-container> <ng-template #elseBlock2>
+            } @else {
               <span>Earlier message</span>
-            </ng-template>
+            }
           </blockquote>
-        </ng-container>
-        <ng-container *ngIf="message.deletedAt; else elseBlock3">
+        }
+        @if (message.deletedAt) {
           <p class="deleted">Message deleted</p>
-        </ng-container> <ng-template #elseBlock3>
+        } @else {
           <p>{{ message.text }}</p>
-        </ng-template>
+        }
         <div class="metadata">
-          <ng-container *ngIf="message.editedAt &amp;&amp; !message.deletedAt"> <span>Edited</span> </ng-container>
+          @if (message.editedAt && !message.deletedAt) { <span>Edited</span> }
           <time [attr.datetime]="message.sentAt" [title]="(message.sentAt | date:'medium') ?? ''">{{ message.sentAt | date:'shortTime' }}</time>
         </div>
       </div>
-      <ng-container *ngIf="!message.deletedAt">
+      @if (!message.deletedAt) {
         <div class="message-actions">
           <p-button icon="pi pi-reply" ariaLabel="Reply to message" size="small" [text]="true" [rounded]="true" (onClick)="replyTo(message)" />
-          <ng-container *ngIf="message.senderId === ownId()">
+          @if (message.senderId === ownId()) {
             <p-button icon="pi pi-pencil" ariaLabel="Edit message" size="small" [text]="true" [rounded]="true" (onClick)="edit(message)" />
             <p-button icon="pi pi-trash" ariaLabel="Delete message" size="small" [text]="true" [rounded]="true" (onClick)="confirmDelete(message)" />
-          </ng-container>
+          }
         </div>
-      </ng-container>
+      }
     </article>
   } @empty {
-    <ng-container *ngIf="!loading() &amp;&amp; !historyError()"> <p class="thread-note">Send the first message.</p> </ng-container>
+    @if (!loading() && !historyError()) { <p class="thread-note">Send the first message.</p> }
   }
 </div>
 <footer class="compose">
-  <ng-container *ngIf="error()"> <p class="feedback" role="alert">{{ error() }}</p> </ng-container>
-  <ng-container *ngIf="context() as current">
+  @if (error()) { <p class="feedback" role="alert">{{ error() }}</p> }
+  @if (context(); as current) {
     <div class="context">
       <span>{{ current.kind === 'edit' ? 'Editing message' : 'Replying to ' + name(current.message) }}</span>
       <p>{{ current.message.text }}</p>
       <p-button icon="pi pi-times" ariaLabel="Cancel reply or edit" [text]="true" [rounded]="true" (onClick)="cancelContext()" />
     </div>
-  </ng-container>
+  }
   <form (ngSubmit)="submit()">
     <label class="visually-hidden" for="chat-composer">Message</label>
     <textarea #composer pTextarea id="chat-composer" name="message" rows="1" maxlength="4096" placeholder="Write a message"

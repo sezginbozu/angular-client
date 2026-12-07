@@ -1,4 +1,3 @@
-import { NgIf } from '@angular/common';
 import { Component, computed, inject, input, OnDestroy, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
@@ -10,7 +9,7 @@ import { initials } from './chat-view';
 
 @Component({
   selector: 'app-discover',
-  imports: [NgIf, FormsModule, AvatarModule, ButtonModule, InputTextModule],
+  imports: [FormsModule, AvatarModule, ButtonModule, InputTextModule],
   templateUrl: './discover.component.html',
   styleUrl: './discover.component.css',
 })

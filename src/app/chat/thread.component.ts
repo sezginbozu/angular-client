@@ -1,4 +1,4 @@
-import { DatePipe, NgIf } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
@@ -11,7 +11,7 @@ import { conversationTitle, initials, newMessageId } from './chat-view';
 
 @Component({
   selector: 'app-chat-thread',
-  imports: [NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, TextareaModule],
+  imports: [DatePipe, FormsModule, AvatarModule, ButtonModule, TextareaModule],
   templateUrl: './thread.component.html',
   styleUrl: './thread.component.css',
 })

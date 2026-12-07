@@ -1,4 +1,4 @@
-import { DatePipe, NgIf } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -21,7 +21,7 @@ const PAGE = 25;
 
 @Component({
   selector: 'app-chat-workspace',
-  imports: [NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
+  imports: [DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
     DiscoverComponent, ThreadComponent],
   providers: [ConfirmationService],
   templateUrl: './workspace.component.html',

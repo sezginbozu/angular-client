@@ -1,4 +1,3 @@
-import { NgIf } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +9,7 @@ import { ChatApi, chatError } from '../chat/chat-api.service';
 
 @Component({
   selector: 'app-auth',
-  imports: [NgIf, FormsModule, ButtonModule, InputTextModule],
+  imports: [FormsModule, ButtonModule, InputTextModule],
   templateUrl: './auth.component.html',
   styleUrl: './auth.component.css',
 })
