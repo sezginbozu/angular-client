@@ -8,12 +8,28 @@
       <span>{{ conversation().participants.length }} members</span>
     </ng-container> <ng-template #elseBlock1><ng-container *ngIf="peer() as user">
       <span>{{ '@' + user.username }}</span>
+      <span class="peer-presence" role="status">
+        <ng-container *ngIf="peerOnline() !== null">
+          <span class="presence-dot" [class.online]="peerOnline()" aria-hidden="true"></span>
+          {{ peerOnline() ? 'Online' : 'Offline' }}
+        </ng-container>
+      </span>
     </ng-container></ng-template>
   </div>
+  <p-button icon="pi pi-search" ariaLabel="Search this conversation" [text]="true" [rounded]="true"
+    (onClick)="searchVisible.set(true)" />
   <ng-container *ngIf="conversation().type === 'GROUP'">
     <p-button icon="pi pi-users" ariaLabel="Group members and settings" [text]="true" [rounded]="true" (onClick)="showGroup.emit()" />
   </ng-container>
 </header>
+<p-dialog header="Search messages" [visible]="searchVisible()" (visibleChange)="searchVisible.set($event)"
+  [modal]="true" [draggable]="false" [resizable]="false" [style]="{ width: 'min(38rem, 96vw)' }">
+  @if (searchVisible()) {
+    <app-message-search [conversation]="conversation()" [ownId]="ownId()" [loadedIds]="messageById()"
+      (jump)="showMessage($event)" />
+  }
+</p-dialog>
+<p-menu #messageMenu [model]="messageActions()" [popup]="true" appendTo="body" ariaLabel="Message actions" />
 <div #transcript class="transcript" role="log" aria-label="Conversation messages" (scroll)="updateScroll($event)" tabindex="0">
   <ng-container *ngIf="loading()">
     <p class="thread-note" role="status">Loading messages…</p>
@@ -27,8 +43,11 @@
   <ng-container *ngIf="hasOlder()">
     <p-button class="thread-note" label="Load older messages" [text]="true" [loading]="olderBusy()" (onClick)="loadOlder.emit()" />
   </ng-container>
-  <ng-container *ngFor="let message of messages(); trackBy: trackById">
-    <article class="message" [class.own]="message.senderId === ownId()">
+  <ng-container *ngFor="let message of messages(); let index = index; trackBy: trackById">
+    @if (!index || (message.sentAt | date:'yyyy-MM-dd') !== (messages()[index - 1].sentAt | date:'yyyy-MM-dd')) {
+      <p class="date-separator">{{ message.sentAt | date:'fullDate' }}</p>
+    }
+    <article class="message" [id]="'message-' + message.id" tabindex="-1" [class.own]="message.senderId === ownId()">
       <div class="bubble">
         <ng-container *ngIf="message.senderId !== ownId() &amp;&amp; conversation().type === 'GROUP'">
           <span class="sender">{{ name(message) }}</span>
@@ -43,24 +62,19 @@
             </ng-template>
           </blockquote>
         </ng-container>
-        <ng-container *ngIf="message.deletedAt; else elseBlock3">
-          <p class="deleted">Message deleted</p>
-        </ng-container> <ng-template #elseBlock3>
-          <p>{{ message.text }}</p>
-        </ng-template>
-        <div class="metadata">
-          <ng-container *ngIf="message.editedAt &amp;&amp; !message.deletedAt"> <span>Edited</span> </ng-container>
-          <time [attr.datetime]="message.sentAt" [title]="(message.sentAt | date:'medium') ?? ''">{{ message.sentAt | date:'shortTime' }}</time>
-        </div>
+        <p class="message-body">
+          <span class="message-text" [class.deleted]="!!message.deletedAt">{{ message.deletedAt ? 'Message deleted' : message.text }}</span>
+          <span class="metadata">
+            @if (message.editedAt && !message.deletedAt) { <span>Edited</span> }
+            <time [attr.datetime]="message.sentAt" [title]="(message.sentAt | date:'medium') ?? ''">{{ message.sentAt | date:'shortTime' }}</time>
+          </span>
+        </p>
       </div>
       <ng-container *ngIf="!message.deletedAt">
-        <div class="message-actions">
-          <p-button icon="pi pi-reply" ariaLabel="Reply to message" size="small" [text]="true" [rounded]="true" (onClick)="replyTo(message)" />
-          <ng-container *ngIf="message.senderId === ownId()">
-            <p-button icon="pi pi-pencil" ariaLabel="Edit message" size="small" [text]="true" [rounded]="true" (onClick)="edit(message)" />
-            <p-button icon="pi pi-trash" ariaLabel="Delete message" size="small" [text]="true" [rounded]="true" (onClick)="confirmDelete(message)" />
-          </ng-container>
-        </div>
+        <button type="button" class="message-actions" aria-label="Message actions" aria-haspopup="menu"
+          (click)="openMessageActions($event, message, messageMenu)">
+          <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+        </button>
       </ng-container>
     </article>
   </ng-container>
@@ -80,8 +94,9 @@
   <form (ngSubmit)="submit()">
     <label class="visually-hidden" for="chat-composer">Message</label>
     <textarea #composer pTextarea id="chat-composer" name="message" rows="1" maxlength="4096" placeholder="Write a message"
+      [autoResize]="true"
       [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown)="keydown($event)" [disabled]="busy()"></textarea>
-    <p-button type="submit" [icon]="context()?.kind === 'edit' ? 'pi pi-check' : 'pi pi-send'"
-      [label]="context()?.kind === 'edit' ? 'Save' : 'Send'" [ariaLabel]="context()?.kind === 'edit' ? 'Save' : 'Send'" [loading]="busy()" [disabled]="!draft().trim() || busy()" />
+    <p-button class="send-action" type="submit" [rounded]="true" [icon]="context()?.kind === 'edit' ? 'pi pi-check' : 'pi pi-send'"
+      [ariaLabel]="context()?.kind === 'edit' ? 'Save edit' : 'Send message'" [loading]="busy()" [disabled]="!draft().trim() || busy()" />
   </form>
 </footer>

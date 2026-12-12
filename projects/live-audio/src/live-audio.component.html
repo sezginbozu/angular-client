@@ -1,0 +1,116 @@
+@if (room.joined()) {
+  <div #callStage class="call-stage" [class.call-expanded]="fullscreen() === 'expanded'">
+    <header class="stage-header">
+      <div class="stage-heading">
+        <h2>{{ callTitle() }}</h2>
+        <p role="status">{{ room.members().length ? (room.members().length + 1) + ' in call' : 'Waiting for others to join' }}</p>
+      </div>
+      <p-button [label]="fullscreen() ? 'Exit fullscreen' : 'Fullscreen'"
+        [icon]="fullscreen() ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
+        [text]="true" (onClick)="toggleFullscreen(callStage)" />
+    </header>
+
+    <ul class="participants" aria-label="Call participants" [style.--gallery-columns]="fullscreenGrid().columns"
+      [style.--gallery-rows]="fullscreenGrid().rows">
+      <li class="participant">
+        @if (room.camera(); as camera) {
+          <video [srcObject]="camera" [muted]="true" autoplay playsinline aria-label="Your camera preview"></video>
+        } @else {
+          <div class="camera-placeholder" aria-hidden="true"><i class="pi pi-user"></i></div>
+        }
+        <div class="participant-label">
+          <strong>You</strong>
+          @if (room.muted()) {
+            <span class="tile-status">Muted</span>
+          }
+        </div>
+      </li>
+      @for (member of room.members(); track member.id) {
+        <li class="participant">
+          @if (room.remoteVideo()[member.id]; as video) {
+            <video [srcObject]="video" [muted]="true" autoplay playsinline
+              [attr.aria-label]="name(member.username) + ' camera'"></video>
+          } @else {
+            <div class="camera-placeholder" aria-hidden="true">{{ initials(name(member.username)) }}</div>
+          }
+          <div class="participant-label">
+            <strong>{{ name(member.username) }}</strong>
+            @if (room.states()[member.id] !== 'connected') {
+              <span class="tile-status">{{ connectionLabel(member.id) }}</span>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+
+    <footer class="stage-footer">
+      @if (room.cameraError()) {
+        <p class="feedback" role="alert">{{ room.cameraError() }}</p>
+      }
+      <div class="call-controls" role="group" aria-label="Call controls">
+        <button type="button" class="call-control" [class.control-off]="room.muted()"
+          [attr.aria-pressed]="!room.muted()" (click)="room.toggleMute()">
+          <span class="control-icon" aria-hidden="true"><i class="pi pi-microphone"></i></span>
+          <span>Mic</span>
+        </button>
+        <button type="button" class="call-control" [class.control-off]="!room.camera()"
+          [attr.aria-pressed]="!!room.camera()" [attr.aria-busy]="room.cameraBusy()"
+          [disabled]="room.cameraBusy()" (click)="room.toggleCamera()">
+          <span class="control-icon" aria-hidden="true">
+            <i class="pi" [class]="room.cameraBusy() ? 'pi-spinner pi-spin' : 'pi-video'"></i>
+          </span>
+          <span>Camera</span>
+        </button>
+        @if (room.playbackBlocked()) {
+          <button type="button" class="call-control" (click)="room.enablePlayback()">
+            <span class="control-icon" aria-hidden="true"><i class="pi pi-volume-up"></i></span>
+            <span>Play audio</span>
+          </button>
+        }
+        <button type="button" class="call-control leave-control" (click)="room.leave()">
+          <span class="control-icon" aria-hidden="true"><i class="pi pi-phone"></i></span>
+          <span>Leave call</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+  <p class="muted navigation-note">Leaving Calls ends your connection to the call.</p>
+} @else {
+  <section class="call-lobby" aria-label="Join a call">
+    <span class="lobby-icon pi pi-video" aria-hidden="true"></span>
+    @if (callOptions().length || room.busy()) {
+      <div class="field">
+        <label id="call-conversation-label" for="call-conversation">Conversation</label>
+        <p-select inputId="call-conversation" ariaLabelledBy="call-conversation-label"
+          [(ngModel)]="selectedId" [options]="callOptions()" optionLabel="label" optionValue="id"
+          placeholder="Select a conversation" [filter]="true" [resetFilterOnHide]="true"
+          filterPlaceholder="Search conversations" ariaFilterLabel="Search conversations"
+          emptyFilterMessage="No conversations match your search" [disabled]="room.busy()" appendTo="body">
+          <ng-template #item let-option>
+            <span class="conversation-option">
+              <i class="pi" [class]="option.icon" aria-hidden="true"></i>
+              <span>{{ option.label }}</span>
+            </span>
+          </ng-template>
+        </p-select>
+      </div>
+      <div class="action-row lobby-actions">
+        @if (room.busy()) {
+          <p-button label="Cancel" [outlined]="true" (onClick)="room.leave()" />
+          <p class="muted" role="status">{{ room.status() }}</p>
+        } @else {
+          <p-button label="Join call" icon="pi pi-phone" [disabled]="!selectedId" (onClick)="room.join(selectedId)" />
+          <p class="muted">Your camera starts off.</p>
+        }
+      </div>
+    } @else if (loading()) {
+      <p role="status">Loading conversations?</p>
+    } @else {
+      <h2>No conversations yet</h2>
+      <p class="muted">Start a conversation in Discover to make a call.</p>
+    }
+    @if (room.error()) {
+      <p class="feedback" role="alert">{{ room.error() }}</p>
+    }
+  </section>
+}

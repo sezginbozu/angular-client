@@ -1,0 +1,10 @@
+node_modules
+.angular
+dist
+.git
+.agents
+.codex
+.aws
+**/.env
+*.patch
+angular-local-changes.txt

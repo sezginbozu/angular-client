@@ -1,5 +1,5 @@
 <ng-container *ngIf="profile() as current; else elseBlock1">
-  <div class="workspace">
+  <div class="workspace" [class.mobile-thread]="section() === 'messages' && threadOpen()">
     <header class="topbar">
       <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
       <nav aria-label="Workspace">
@@ -7,6 +7,10 @@
           (click)="navigate('messages')"><i class="pi pi-comments" aria-hidden="true"></i> Messages</button>
         <button pButton type="button" [text]="true" [attr.aria-current]="section() === 'discover' ? 'page' : null"
           (click)="navigate('discover')"><i class="pi pi-compass" aria-hidden="true"></i> Discover</button>
+        @if (callsEnabled()) {
+          <button pButton type="button" [text]="true" [attr.aria-current]="section() === 'live-audio' ? 'page' : null"
+            (click)="navigate('live-audio')"><i class="pi pi-video" aria-hidden="true"></i> Calls</button>
+        }
         <button pButton type="button" [text]="true" [attr.aria-current]="section() === 'profile' ? 'page' : null"
           (click)="navigate('profile')"><i class="pi pi-user" aria-hidden="true"></i> Profile</button>
       </nav>
@@ -23,10 +27,7 @@
       <main class="messenger" [class.thread-open]="threadOpen()">
         <aside class="sidebar" aria-labelledby="inbox-title">
           <div class="inbox-heading">
-            <div>
-              <h1 id="inbox-title">Messages</h1>
-              <span class="muted">Your conversations</span>
-            </div>
+            <h1 id="inbox-title">Messages</h1>
             <p-button icon="pi pi-plus" ariaLabel="Start a conversation" [rounded]="true" (onClick)="navigate('discover')" />
           </div>
           <div class="inbox-search">
@@ -87,10 +88,20 @@
     </ng-container> <ng-template #elseBlock2><ng-container *ngIf="section() === 'discover'; else elseBlock3">
       <main class="work-page">
         <h1>Discover people</h1>
-        <app-discover [hasInterests]="current.interests.length > 0" [busy]="busy()"
-          (startChat)="startChat($event)" (openProfile)="navigate('profile')" />
+        <app-discover [hasInterests]="current.interests.length > 0" [busy]="busy()" [callsEnabled]="callsEnabled()"
+          (startChat)="startChat($event)" (startCall)="startChat({ ids: [$event] }, 'live-audio')" (openProfile)="navigate('profile')" />
       </main>
     </ng-container> <ng-template #elseBlock3>
+    @if (section() === 'live-audio') {
+      <main class="work-page">
+        <h1>Calls</h1>
+        <app-live-audio [conversations]="inbox()" [ownId]="current.user.id" [loading]="inboxLoading()"
+          [initialConversationId]="callConversationId()" />
+        @if (inboxMore()) {
+          <p-button label="More conversations" [text]="true" [loading]="inboxLoading()" (onClick)="refreshInbox(true)" />
+        }
+      </main>
+    } @else {
       <main class="work-page">
         <h1>Profile</h1>
         <form class="profile-form" (ngSubmit)="saveProfile()">
@@ -102,24 +113,77 @@
             <label for="profile-name">Display name</label>
             <input pInputText id="profile-name" name="displayName" [(ngModel)]="displayName" maxlength="100" required>
           </div>
-          <fieldset>
+          <fieldset class="profile-section interests-panel">
             <legend>Interests</legend>
-            <p class="muted">Choose the interests you want to use to find people.</p>
-            <div class="interest-grid">
-              <ng-container *ngFor="let interest of interests(); trackBy: trackById">
-                <button pButton type="button" size="small" [outlined]="!chosenInterests().includes(interest.id)"
-                  [attr.aria-pressed]="chosenInterests().includes(interest.id)" (click)="toggleInterest(interest.id)">
-                  <ng-container *ngIf="chosenInterests().includes(interest.id)"> <i class="pi pi-check" aria-hidden="true"></i> </ng-container>
-                  {{ interest.name }}
-                </button>
-              </ng-container>
-              <ng-container *ngIf="!interests().length">
-                <p-button label="Reload interests" [text]="true" (onClick)="loadInterests()" />
-              </ng-container>
+            <div class="interest-heading">
+              <p class="muted">Pick interests to find people who share them.</p>
+              <span role="status">{{ chosenInterests().length }} / {{ interestLimit }} selected</span>
             </div>
+            @if (interestSlides().length) {
+              <p-carousel #interestCarousel [value]="interestSlides()" [numVisible]="2" [numScroll]="1"
+                [responsiveOptions]="interestCarouselBreakpoints" [showIndicators]="false">
+                <ng-template #item let-interest>
+                  @let selected = chosenInterests().includes(interest.id);
+                  <div class="interest-slide">
+                    <button type="button" class="interest-card" [attr.aria-pressed]="selected"
+                      [attr.tabindex]="interest.index >= interestCarousel.firstIndex() && interest.index <= interestCarousel.lastIndex() ? null : -1"
+                      [disabled]="!selected && chosenInterests().length >= interestLimit"
+                      (click)="toggleInterest(interest.id)">
+                      <span class="interest-icon" aria-hidden="true">{{ interest.icon }}</span>
+                      <i class="interest-toggle pi" [class.pi-check]="selected" [class.pi-plus]="!selected" aria-hidden="true"></i>
+                      <span>{{ interest.name }}</span>
+                    </button>
+                  </div>
+                </ng-template>
+              </p-carousel>
+            } @else {
+              <p-button label="Reload interests" [text]="true" (onClick)="loadInterests()" />
+            }
+            @if (selectedInterestDetails().length) {
+              <ul class="selected-interests" aria-label="Selected interests">
+                @for (interest of selectedInterestDetails(); track interest.id) {
+                  <li>
+                    <button type="button" [attr.aria-label]="'Remove ' + interest.name" (click)="toggleInterest(interest.id)">
+                      {{ interest.name }} <i class="pi pi-times" aria-hidden="true"></i>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </fieldset>
+          <fieldset class="profile-section">
+            <legend>Places</legend>
+            @for (field of placeFields; track field.key) {
+              <div class="field">
+                <label [for]="'place-' + field.key">{{ field.label }}</label>
+                <div class="place-input">
+                  <input pInputText [id]="'place-' + field.key" [name]="field.key + 'City'"
+                    [ngModel]="places[field.key]" (ngModelChange)="updatePlaceName(field.key, $event)" maxlength="100">
+                  <p-button type="button" label="Pick on map" icon="pi pi-map-marker" [outlined]="true"
+                    [ariaLabel]="'Pick ' + field.label.toLowerCase() + ' on map'" [disabled]="placeBusy() || busy()"
+                    (onClick)="mapField.set(field)" />
+                </div>
+              </div>
+              @if (field.key === 'current') {
+                <p-button type="button" label="Use my location" icon="pi pi-map-marker" [text]="true"
+                  [disabled]="placeBusy() || busy()" (onClick)="useLocation()" />
+                <p class="muted">This sends your approximate location to BigDataCloud to suggest a city.</p>
+              }
+            }
+            <label><input type="checkbox" name="sharePlaces" [(ngModel)]="places.share"> Show matching cities in Discover</label>
+            <div class="field">
+              <label for="place-prompt">Describe places you?ve been or want to go</label>
+              <textarea id="place-prompt" name="placePrompt" [(ngModel)]="placePrompt" maxlength="1000" rows="3"></textarea>
+            </div>
+            <p class="muted">Suggest cities sends this text to OpenAI. Review suggestions before saving.</p>
+            <p-button type="button" label="Suggest cities" [outlined]="true"
+              [disabled]="!placePrompt.trim() || placeBusy() || busy()" (onClick)="suggestPlaces()" />
+            @if (placeFeedback()) {
+              <p role="status">{{ placeFeedback() }}</p>
+            }
           </fieldset>
           <div class="action-row">
-            <p-button type="submit" label="Save profile" [loading]="busy()" [disabled]="!displayName.trim() || busy()" />
+            <p-button type="submit" label="Save profile" [loading]="busy()" [disabled]="!displayName.trim() || busy() || placeBusy()" />
             <ng-container *ngIf="current.interests.length">
               <p-button label="Discover people" [text]="true" (onClick)="navigate('discover')" />
             </ng-container>
@@ -127,8 +191,17 @@
           </div>
         </form>
       </main>
+    }
     </ng-template></ng-template>
   </div>
+
+  <p-dialog [header]="mapField()?.label ?? 'Choose an area'" [modal]="true" [draggable]="false" [resizable]="false"
+    styleClass="area-picker-dialog" contentStyleClass="area-picker-content"
+    [visible]="!!mapField()" (visibleChange)="!$event && mapField.set(null)">
+    @if (mapField(); as field) {
+      <app-area-picker [name]="places[field.key]" [initialArea]="placeAreas()[field.key]" (picked)="applyMapArea($event)" />
+    }
+  </p-dialog>
 
   <p-dialog header="Group details" closeAriaLabel="Close group details" [modal]="true" [draggable]="false" [visible]="groupVisible()"
     (visibleChange)="groupVisible.set($event)" [style]="{ width: 'min(36rem, 94vw)' }">
@@ -175,10 +248,32 @@
 </ng-container> <ng-template #elseBlock1>
   <main class="session">
     <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
-    <ng-container *ngIf="accountLoading()"> <p role="status" class="muted">Opening your workspace…</p> </ng-container>
-    <ng-container *ngIf="accountError()">
-      <p class="feedback" role="alert">{{ accountError() }}</p>
-      <p-button label="Retry" (onClick)="initialize()" />
-    </ng-container>
+    @if (pendingPrivacy() !== null && !accountLoading()) {
+      <section class="privacy-card" aria-labelledby="privacy-heading">
+        <h1 id="privacy-heading">Before you get started</h1>
+        <ul>
+          <li>Text messages pass through Soci-all-ize and expire after seven days.</li>
+          <li>Calls use WebRTC. This prototype does not record calls or analyze their audio or video.</li>
+          <li>Your device asks for microphone or camera access when you use those features. Sharing location is optional.</li>
+        </ul>
+        <label class="privacy-check">
+          <input type="checkbox" [ngModel]="privacyChecked()" (ngModelChange)="privacyChecked.set($event)">
+          <span>I agree to continue with these settings.</span>
+        </label>
+        @if (accountError() || error()) {
+          <p class="feedback" role="alert">{{ accountError() || error() }}</p>
+        }
+        <div class="action-row">
+          <p-button label="Continue" [disabled]="!privacyChecked() || busy()" [loading]="busy()" (onClick)="acceptPrivacy()" />
+          <p-button label="Sign out" [text]="true" [disabled]="busy()" (onClick)="logout()" />
+        </div>
+      </section>
+    } @else {
+      @if (accountLoading()) { <p role="status" class="muted">Opening your workspace...</p> }
+      @if (accountError()) {
+        <p class="feedback" role="alert">{{ accountError() }}</p>
+        <p-button label="Retry" (onClick)="initialize()" />
+      }
+    }
   </main>
 </ng-template>

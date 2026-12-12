@@ -13,13 +13,37 @@ export interface Interest {
   slug: string;
   name: string;
 }
+export type PlaceCategory = 'current' | 'past' | 'upcoming' | 'wishlist';
+
+export interface PlaceArea {
+  lat: number;
+  lng: number;
+  radiusKm: number;
+}
+
+export interface ProfilePlaces {
+  areas?: Partial<Record<PlaceCategory, PlaceArea>>;
+  current: string | null;
+  past: string | null;
+  upcoming: string | null;
+  wishlist: string | null;
+  share: boolean;
+}
+
 export interface Profile {
   user: ChatUser;
   interests: Interest[];
+  places?: ProfilePlaces;
+}
+export interface PrivacyStatus {
+  version: number;
+  accepted: boolean;
+  callsEnabled: boolean;
 }
 export interface Match {
   user: ChatUser;
   sharedInterests: Interest[];
+  sharedPlaces?: ProfilePlaces | null;
 }
 export interface MatchPage {
   matches: Match[];
@@ -82,8 +106,20 @@ export class ChatApi {
     return this.http.get<Profile>(this.root + '/profile');
   }
 
-  saveProfile(displayName: string, interestIds: string[]) {
-    return this.write<Profile>('PUT', '/profile', { displayName, interestIds });
+  privacy() {
+    return this.http.get<PrivacyStatus>(this.root + '/privacy');
+  }
+
+  acceptPrivacy(version: number) {
+    return this.write<void>('PUT', '/privacy', { version });
+  }
+
+  saveProfile(displayName: string, interestIds: string[], places: ProfilePlaces) {
+    return this.write<Profile>('PUT', '/profile', { displayName, interestIds, places });
+  }
+
+  suggestPlaces(text: string) {
+    return this.write<Pick<ProfilePlaces, 'past' | 'upcoming' | 'wishlist'>>('POST', '/profile/place-suggestions', { text });
   }
 
   interests() {
@@ -106,13 +142,19 @@ export class ChatApi {
     return this.http.get<ChatConversation>(this.root + this.thread(id));
   }
 
+  presence(conversationId: string, userId: string) {
+    return this.http.get<boolean>(this.root + this.thread(conversationId) + '/presence/' + encodeURIComponent(userId), {
+      timeout: 5000,
+    });
+  }
+
   create(type: ChatConversation['type'], participantIds: string[], title?: string) {
     return this.write<ChatConversation>('POST', '/conversations', { type, participantIds, title });
   }
 
-  history(conversationId: string, before?: string, limit = 50) {
+  history(conversationId: string, before?: string, limit = 50, search?: string) {
     return this.http.get<ChatHistory>(this.root + this.thread(conversationId) + '/messages', {
-      params: before ? { before, limit } : { limit },
+      params: { limit, ...(before ? { before } : {}), ...(search ? { search } : {}) },
     });
   }
 

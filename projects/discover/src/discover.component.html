@@ -53,11 +53,25 @@
               <span>{{ interest.name }}</span>
             </ng-container>
           </div>
+          @if (match.sharedPlaces; as places) {
+            <div class="tags">
+              @if (places.current) { <span>Both based in {{ places.current }}</span> }
+              @if (places.past) { <span>Both have been to {{ places.past }}</span> }
+              @if (places.upcoming) { <span>Both plan to visit {{ places.upcoming }}</span> }
+              @if (places.wishlist) { <span>Both want to visit {{ places.wishlist }}</span> }
+            </div>
+          }
         </div>
-        <p-button [label]="grouping() ? (isSelected(match.user.id) ? 'Selected' : 'Select') : (inviting() ? 'Add' : 'Message')"
-          [outlined]="!isSelected(match.user.id)" [disabled]="busy()" size="small"
-          [ariaLabel]="(grouping() ? (isSelected(match.user.id) ? 'Deselect ' : 'Select ') : (inviting() ? 'Add ' : 'Message ')) + match.user.displayName"
-          (onClick)="pick(match)" />
+        <div class="person-actions">
+          <p-button [label]="grouping() ? (isSelected(match.user.id) ? 'Selected' : 'Select') : (inviting() ? 'Add' : 'Message')"
+            [outlined]="!isSelected(match.user.id)" [disabled]="busy()" size="small"
+            [ariaLabel]="(grouping() ? (isSelected(match.user.id) ? 'Deselect ' : 'Select ') : (inviting() ? 'Add ' : 'Message ')) + match.user.displayName"
+            (onClick)="pick(match)" />
+          @if (callsEnabled() && !grouping() && !inviting()) {
+            <p-button label="Video call" icon="pi pi-video" size="small" [outlined]="true" [disabled]="busy()"
+              [ariaLabel]="'Video call with ' + match.user.displayName" (onClick)="startCall.emit(match.user.id)" />
+          }
+        </div>
       </li>
     </ng-container>
     <ng-container *ngIf="!visible().length">

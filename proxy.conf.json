@@ -1,4 +1,5 @@
 {
+  "/api/chat/audio/socket": { "target": "http://127.0.0.1:8080", "ws": true },
   "/api/chat/**": { "target": "http://127.0.0.1:8080" },
   "/ws/chat": { "target": "http://127.0.0.1:8080", "ws": true }
 }

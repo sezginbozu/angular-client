@@ -25,6 +25,8 @@ export class DiscoverComponent implements OnInit, OnDestroy {
   readonly excludedIds = input<readonly string[]>([]);
   readonly busy = input(false);
   readonly startChat = output<{ ids: string[]; title?: string }>();
+  readonly startCall = output<string>();
+  readonly callsEnabled = input(true);
   readonly openProfile = output<void>();
   protected readonly initials = initials;
   protected readonly query = signal('');

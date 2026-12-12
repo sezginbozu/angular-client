@@ -6,22 +6,51 @@ import { Router } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { AvatarModule } from 'primeng/avatar';
 import { ButtonModule } from 'primeng/button';
+import { CarouselModule } from 'primeng/carousel';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 
-import { ChatApi, ChatConversation, chatError, ChatMessage, Interest, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
+import { ChatApi, ChatConversation, chatError, ChatMessage, Interest, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
 import { DiscoverModule } from '@soci-all-ize/discover';
+import { LiveAudioComponent } from '@soci-all-ize/live-audio';
 import { ThreadModule } from '@soci-all-ize/thread';
+import { AreaPickerComponent } from './area-picker.component';
+import { AREA_MAP_RENDERER } from './area-map';
 
-type Section = 'messages' | 'discover' | 'profile';
+type Section = 'messages' | 'discover' | 'live-audio' | 'profile';
 const PAGE = 25;
+const MESSAGE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Suggested browse order for the built-in catalog.
+const INTEREST_ICONS = new Map([
+  ['music', '🎧'],
+  ['travel', '🧳'],
+  ['film', '🍿'],
+  ['gaming', '🎮'],
+  ['cooking', '🍳'],
+  ['fitness', '🏋️'],
+  ['books', '📚'],
+  ['photography', '📸'],
+  ['football', '⚽'],
+  ['nature', '🌿'],
+  ['hiking', '🥾'],
+  ['baking', '🧁'],
+  ['board-games', '🎲'],
+  ['languages', '💬'],
+  ['design', '🎨'],
+  ['digital-art', '🖌️'],
+  ['software', '💻'],
+  ['science', '🔬'],
+  ['entrepreneurship', '🚀'],
+]);
+const INTEREST_ORDER = new Map([...INTEREST_ICONS.keys()].map((slug, index) => [slug, index]));
 
 @Component({
   selector: 'app-chat-workspace',
-  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule,
-    DiscoverModule, ThreadModule],
+  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, CarouselModule, ConfirmDialogModule, DialogModule, InputTextModule,
+    DiscoverModule, LiveAudioComponent, ThreadModule, AreaPickerComponent],
   providers: [ConfirmationService],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
@@ -29,6 +58,7 @@ const PAGE = 25;
 export class WorkspaceComponent implements OnInit, OnDestroy {
   protected readonly trackById = trackById;
   private readonly api = inject(ChatApi);
+  private readonly areaMapRenderer = inject(AREA_MAP_RENDERER);
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);
   protected readonly initials = initials;
@@ -36,6 +66,9 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected readonly profile = signal<Profile | null>(null);
   protected readonly accountLoading = signal(false);
   protected readonly accountError = signal('');
+  protected readonly pendingPrivacy = signal<number | null>(null);
+  protected readonly privacyChecked = signal(false);
+  protected readonly callsEnabled = signal(false);
   protected readonly notice = signal('');
   protected readonly error = signal('');
   protected readonly busy = signal(false);
@@ -44,6 +77,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected readonly inboxLoading = signal(false);
   protected readonly inboxMore = signal(false);
   protected readonly inboxQuery = signal('');
+  protected readonly callConversationId = signal('');
   protected readonly selectedId = signal<string | null>(null);
   protected readonly active = computed(() => this.inbox().find(conversation => conversation.id === this.selectedId()));
   protected readonly filteredInbox = computed(() => {
@@ -58,12 +92,33 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected readonly olderBusy = signal(false);
   protected readonly interests = signal<Interest[]>([]);
   protected readonly chosenInterests = signal<string[]>([]);
+  protected readonly interestLimit = 15;
+  protected readonly interestSlides = computed(() => this.interests()
+    .slice()
+    .sort((first, second) => (INTEREST_ORDER.get(first.slug) ?? Infinity) - (INTEREST_ORDER.get(second.slug) ?? Infinity)
+      || first.name.localeCompare(second.name))
+    .map((interest, index) => ({ ...interest, index, icon: INTEREST_ICONS.get(interest.slug) ?? '✨' })));
+  protected readonly selectedInterestDetails = computed(() => this.interests()
+    .filter(interest => this.chosenInterests().includes(interest.id)));
+  protected readonly interestCarouselBreakpoints = [{ breakpoint: '560px', numVisible: 1, numScroll: 1 }];
   protected readonly groupVisible = signal(false);
   protected readonly inviteVisible = signal(false);
   protected readonly groupError = signal('');
   protected readonly canManage = computed(() => this.active()?.myRole === 'OWNER' || this.active()?.myRole === 'ADMIN');
   protected readonly memberIds = computed(() => this.active()?.participants.map(user => user.id) ?? []);
   protected displayName = '';
+  protected places = { current: '', past: '', upcoming: '', wishlist: '', share: false };
+  protected readonly placeFields = [
+    { key: 'current', label: 'Current city' },
+    { key: 'past', label: 'Past city' },
+    { key: 'upcoming', label: 'Upcoming city' },
+    { key: 'wishlist', label: 'Wishlist city' },
+  ] as const;
+  protected readonly mapField = signal<(typeof this.placeFields)[number] | null>(null);
+  protected readonly placeAreas = signal<Partial<Record<PlaceCategory, PlaceArea>>>({});
+  protected placePrompt = '';
+  protected readonly placeBusy = signal(false);
+  protected readonly placeFeedback = signal('');
   protected groupTitle = '';
   private socket?: WebSocket;
   private reconnect?: ReturnType<typeof setTimeout>;
@@ -90,6 +145,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
 
   @HostListener('document:visibilitychange')
   protected visibleAgain(): void {
+    this.pruneExpiredMessages();
     this.markRead();
   }
 
@@ -97,14 +153,26 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.accountLoading.set(true);
     this.accountError.set('');
     try {
+      const privacy = await firstValueFrom(this.api.privacy());
+      if (this.stopped) return;
+      this.callsEnabled.set(privacy.callsEnabled);
+      this.pendingPrivacy.set(privacy.accepted ? null : privacy.version);
+      if (!privacy.accepted) return;
       const profile = await firstValueFrom(this.api.profile());
       if (this.stopped) return;
       this.profile.set(profile);
       this.displayName = profile.user.displayName;
+      const places = profile.places;
+      this.placeAreas.set(places?.areas ?? {});
+      if (places) this.places = {
+        current: places.current ?? '', past: places.past ?? '', upcoming: places.upcoming ?? '',
+        wishlist: places.wishlist ?? '', share: places.share,
+      };
       this.chosenInterests.set(profile.interests.map(interest => interest.id));
       if (!profile.interests.length) this.navigate('profile');
       this.openSocket();
       this.poll = setInterval(() => {
+        this.pruneExpiredMessages();
         if (!document.hidden) void this.refreshInbox();
       }, 20_000);
       await this.refreshInbox();
@@ -115,11 +183,36 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     }
   }
 
+  protected async acceptPrivacy(): Promise<void> {
+    const version = this.pendingPrivacy();
+    if (version === null || !this.privacyChecked() || this.busy()) return;
+    this.busy.set(true);
+    this.accountError.set('');
+    try {
+      await firstValueFrom(this.api.acceptPrivacy(version));
+      if (!this.stopped) await this.initialize();
+    } catch (error) {
+      if (!this.unauthorized(error)) this.accountError.set(chatError(error, 'Could not save your acceptance. Try again.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private pruneExpiredMessages(): void {
+    const cutoff = Date.now() - MESSAGE_LIFETIME_MS;
+    this.messages.update(messages => messages.some(message => Date.parse(message.sentAt) <= cutoff)
+      ? messages.filter(message => Date.parse(message.sentAt) > cutoff) : messages);
+  }
+
   protected navigate(section: Section): void {
+    if (section !== 'live-audio') this.callConversationId.set('');
     this.section.set(section);
     this.error.set('');
     this.notice.set('');
-    if (section === 'profile' && this.interests().length === 0) void this.loadInterests();
+    if (section === 'profile') {
+      void this.areaMapRenderer.prepare?.().catch(() => {});
+      if (this.interests().length === 0) void this.loadInterests();
+    }
     if (section === 'messages') this.markRead();
   }
 
@@ -214,14 +307,19 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.threadOpen.set(false);
   }
 
-  protected async startChat(request: { ids: string[]; title?: string }): Promise<void> {
+  protected async startChat(request: { ids: string[]; title?: string }, destination: 'messages' | 'live-audio' = 'messages'): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
     try {
       const conversation = await firstValueFrom(this.api.create(request.title ? 'GROUP' : 'DIRECT', request.ids, request.title));
       this.saveSummary(conversation);
-      this.select(conversation);
+      if (destination === 'live-audio') {
+        this.callConversationId.set(conversation.id);
+        this.navigate(destination);
+      } else {
+        this.select(conversation);
+      }
     } catch (error) {
       if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not start this conversation.'));
     } finally {
@@ -238,17 +336,95 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   }
 
   protected toggleInterest(id: string): void {
-    this.chosenInterests.update(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
+    this.chosenInterests.update(ids => {
+      if (ids.includes(id)) return ids.filter(item => item !== id);
+      return ids.length < this.interestLimit ? [...ids, id] : ids;
+    });
+  }
+
+  protected async suggestPlaces(): Promise<void> {
+    if (!this.placePrompt.trim() || this.placeBusy() || this.busy()) return;
+    this.placeBusy.set(true);
+    this.placeFeedback.set('');
+    try {
+      const suggestions = await firstValueFrom(this.api.suggestPlaces(this.placePrompt.trim()));
+      let added = false;
+      for (const category of ['past', 'upcoming', 'wishlist'] as const) {
+        const city = suggestions[category];
+        if (city && !this.places[category].trim()) {
+          this.places[category] = city;
+          added = true;
+        }
+      }
+      this.placeFeedback.set(added ? 'Review the suggested cities before saving.' : 'No suggestions for the empty city fields.');
+    } catch (error) {
+      if (!this.unauthorized(error)) this.placeFeedback.set(chatError(error, 'City suggestions are unavailable. You can enter them manually.'));
+    } finally {
+      this.placeBusy.set(false);
+    }
+  }
+
+  protected async useLocation(): Promise<void> {
+    if (this.placeBusy() || this.busy()) return;
+    if (!navigator.geolocation) {
+      this.placeFeedback.set('Location is unavailable. Enter your city manually.');
+      return;
+    }
+    const original = this.places.current;
+    this.placeBusy.set(true);
+    this.placeFeedback.set('');
+    try {
+      const { coords } = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 });
+      });
+      if (this.stopped || this.section() !== 'profile') return;
+      const url = new URL('https://api.bigdatacloud.net/data/reverse-geocode-client');
+      url.searchParams.set('latitude', coords.latitude.toFixed(2));
+      url.searchParams.set('longitude', coords.longitude.toFixed(2));
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error('City lookup failed');
+      const { city, locality } = await response.json();
+      const suggested = city || locality;
+      if (typeof suggested !== 'string' || !suggested.trim() || suggested.length > 100) throw new Error('No city found');
+      if (!this.stopped && this.section() === 'profile' && this.places.current === original) {
+        this.updatePlaceName('current', suggested.trim());
+        this.placeFeedback.set('Review the suggested current city before saving.');
+      }
+    } catch {
+      this.placeFeedback.set('Could not find your city. You can enter it manually.');
+    } finally {
+      this.placeBusy.set(false);
+    }
+  }
+
+  protected updatePlaceName(key: PlaceCategory, name: string): void {
+    if (this.places[key].trim() !== name.trim() && this.placeAreas()[key]) {
+      this.placeAreas.update(areas => {
+        const next = { ...areas };
+        delete next[key];
+        return next;
+      });
+    }
+    this.places[key] = name;
+  }
+
+  protected applyMapArea(selection: { name: string; area: PlaceArea }): void {
+    const field = this.mapField();
+    if (!field) return;
+    this.places[field.key] = selection.name;
+    this.placeAreas.update(areas => ({ ...areas, [field.key]: selection.area }));
+    this.placeFeedback.set('Area selected. Save your profile to keep it.');
+    this.mapField.set(null);
   }
 
   protected async saveProfile(): Promise<void> {
     const name = this.displayName.trim();
-    if (!name || this.busy()) return;
+    if (!name || this.busy() || this.placeBusy()) return;
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
     try {
-      this.profile.set(await firstValueFrom(this.api.saveProfile(name, this.chosenInterests())));
+      this.profile.set(await firstValueFrom(this.api.saveProfile(name, this.chosenInterests(), { ...this.places, areas: this.placeAreas() })));
       this.notice.set('Profile saved.');
     } catch (error) {
       if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not save your profile.'));

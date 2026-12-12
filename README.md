@@ -5,7 +5,56 @@ account creation and sign-in, interest profiles, discovery, direct and group
 conversations, live messages, replies, editing and deletion, unread markers,
 and paginated history.
 
+## Audio and video calls
+
+Open **Calls**, choose an existing direct or group conversation, and
+select **Join call**. Other members join the same conversation from their own
+accounts. A group call admits up to 32 participants, and fullscreen fits
+everyone in an equal-tile gallery. You can mute your microphone
+or leave the call at any time. Your camera starts off. Select **Turn camera
+on** when you want to share video. Turning it off stops camera capture and
+keeps the audio call connected.
+
+To call someone you share interests with, choose **Video call** next to their
+name in **Discover**. This opens **Calls** with your direct conversation selected.
+
+Use localhost for development and HTTPS for deployment so the browser can
+access the microphone and camera. The Spring Boot backend must include
+`LiveAudioConfiguration.java` and forward WebSocket upgrades for
+`/api/chat/audio/socket` through the same origin as the app. Calls use
+peer-to-peer WebRTC. Set `app.chat.audio.ice-servers` to a JSON array of
+WebRTC ICE server entries for connections across networks. Include a TURN
+relay with browser-usable credentials for networks that block direct paths.
+Run signaling for each room on a single Spring Boot instance.
+
+### Test on Android over Wi-Fi
+
+Connect the computer and phone to the same network. Use the computer's LAN
+IPv4 address in place of `192.168.1.6` below. With
+[mkcert](https://github.com/FiloSottile/mkcert) installed, run these commands
+from the Angular repository in PowerShell.
+
+```powershell
+mkcert -install
+New-Item -ItemType Directory -Force .angular | Out-Null
+mkcert -cert-file .angular/lan-cert.pem -key-file .angular/lan-key.pem 192.168.1.6
+npm run start:lan
+```
+
+Copy the public `rootCA.pem` from the directory printed by `mkcert -CAROOT`
+to the phone and install it as a **CA certificate** in Android Settings. If
+Android's file picker needs a certificate extension, rename the copy to
+`rootCA.crt`. Keep `rootCA-key.pem` and `lan-key.pem` on the computer.
+
+Set `APP_CHAT_ALLOWED_ORIGIN=https://192.168.1.6:4200` in Spring Boot's
+environment and restart the backend. On both devices, open
+`https://192.168.1.6:4200` without certificate warnings. Sign in on each
+device, join the same conversation, and allow microphone access when prompted.
+
 ## Start the app
+
+For a single-server HTTPS prototype with PostgreSQL, see [the deployment
+instructions](deploy/README.md).
 
 Use Node.js 24 LTS. Start the [Spring Boot backend](https://github.com/sezginbozu/spring-boot-api/tree/master/soci-all-ize)
 with PostgreSQL first. Follow its
@@ -27,6 +76,39 @@ including edits and deletions.
 For deployment, route `/api/chat/**` and `/ws/chat` to Spring Boot on the same
 HTTPS origin as the built app. Serve `index.html` for frontend routes such as
 `/messages` and `/sign-in`.
+
+## Places in Discover
+
+In **Profile**, optionally enter a current, past, upcoming, and wishlist city.
+Enable **Show matching cities in Discover** to see city overlaps with people
+who share an interest and have also opted in. Discover compares the same
+category using case-insensitive city names.
+
+**Use my location** asks the browser for permission, then sends rounded
+coordinates to BigDataCloud to suggest a current city. **Suggest cities**
+sends the text you enter to OpenAI and fills empty past, upcoming, and wishlist
+fields. Review the fields and select **Save profile** to keep the changes.
+
+**Pick on map** opens the in-app map. Search for a place or move the map,
+choose an area radius, and select **Use this area**. **Save profile** stores
+the area name, approximate center, and radius. Editing the name manually
+clears its map selection. The map uses OpenStreetMap tiles and Photon search
+without API keys. Those public services are best-effort and intended for
+modest traffic. Area coordinates are private to the profile owner.
+
+To switch map providers, override `AREA_MAP_RENDERER` and/or
+`AREA_PLACE_SEARCH` in Angular's application providers. The renderer accepts
+latitude and longitude and draws the selected radius. Search returns names
+and coordinates. For a different tile server or Photon deployment, pass its
+URL to `createLeafletRenderer` or `createPhotonSearch`. Set the tile provider's
+required attribution when changing tile servers. The profile API uses the
+same area format regardless of provider.
+
+To enable AI suggestions, set `CHAT_AI_MODEL=openai` and `OPENAI_API_KEY` in
+the Spring Boot process environment. Manual city entry works without AI. For
+databases managed by migrations, apply `db/chat-profile-places.sql` and
+`db/chat-profile-areas.sql` in the backend repository before starting the
+updated backend.
 
 ## Build
 

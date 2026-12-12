@@ -1,0 +1,54 @@
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - tls_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ../../spring-boot-api/soci-all-ize
+      dockerfile: ../../angular-client/deploy/backend.Dockerfile
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/socialize
+      DB_USERNAME: socialize
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}
+      APP_CHAT_ALLOWED_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in deploy/.env}
+      APP_CHAT_CALLS_ENABLED: "false"
+      CHAT_AI_MODEL: none
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: socialize
+      POSTGRES_USER: socialize
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "socialize", "-d", "socialize"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  tls_data:
+  caddy_config:

@@ -3,14 +3,17 @@ import { Component, computed, effect, ElementRef, inject, input, output, signal,
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
 import { ButtonModule } from 'primeng/button';
-import { ConfirmationService } from 'primeng/api';
+import { DialogModule } from 'primeng/dialog';
+import { ConfirmationService, MenuItem } from 'primeng/api';
+import { Menu, MenuModule } from 'primeng/menu';
 import { TextareaModule } from 'primeng/textarea';
-import { firstValueFrom } from 'rxjs';
+import { catchError, distinctUntilChanged, exhaustMap, firstValueFrom, of, timer } from 'rxjs';
 import { ChatApi, ChatConversation, chatError, ChatMessage, conversationTitle, initials, newMessageId, trackById } from '@soci-all-ize/chat';
+import { MessageSearchComponent } from './message-search.component';
 
 @Component({
   selector: 'app-chat-thread',
-  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, TextareaModule],
+  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, DialogModule, MenuModule, TextareaModule, MessageSearchComponent],
   templateUrl: './thread.component.html',
   styleUrl: './thread.component.css',
 })
@@ -33,11 +36,16 @@ export class ThreadComponent {
   protected readonly initials = initials;
   protected readonly title = computed(() => conversationTitle(this.conversation(), this.ownId()));
   protected readonly peer = computed(() => this.conversation().participants.find(user => user.id !== this.ownId()));
+  private readonly conversationId = computed(() => this.conversation().id);
+  private readonly directPeerId = computed(() => this.conversation().type === 'DIRECT' ? this.peer()?.id : undefined);
+  protected readonly peerOnline = signal<boolean | null>(null);
   protected readonly messageById = computed(() => new Map(this.messages().map(message => [message.id, message])));
   protected readonly draft = signal('');
   protected readonly context = signal<{ kind: 'reply' | 'edit'; message: ChatMessage } | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly searchVisible = signal(false);
+  protected readonly messageActions = signal<MenuItem[]>([]);
   private readonly transcript = viewChild<ElementRef<HTMLElement>>('transcript');
   private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
   private retry?: { text: string; replyTo?: string; id: string };
@@ -46,6 +54,29 @@ export class ThreadComponent {
   private oldHeight = 0;
 
   constructor() {
+    effect(onCleanup => {
+      const conversationId = this.conversationId();
+      const peerId = this.directPeerId();
+      this.peerOnline.set(null);
+      if (!peerId) return;
+
+      const subscription = timer(0, 5000).pipe(
+        exhaustMap(() => this.api.presence(conversationId, peerId).pipe(catchError(() => of(null)))),
+        distinctUntilChanged(),
+      ).subscribe(online => this.peerOnline.set(online));
+      onCleanup(() => subscription.unsubscribe());
+    });
+
+    effect(onCleanup => {
+      const pane = this.transcript()?.nativeElement;
+      if (!pane) return;
+      const resize = new ResizeObserver(() => {
+        if (this.pinned) pane.scrollTop = pane.scrollHeight;
+      });
+      resize.observe(pane);
+      onCleanup(() => resize.disconnect());
+    });
+
     effect(onCleanup => {
       const pane = this.transcript()?.nativeElement;
       const firstId = this.messages()[0]?.id;
@@ -72,9 +103,38 @@ export class ThreadComponent {
     this.pinned = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 95;
   }
 
+  protected showMessage(id: string): void {
+    this.searchVisible.set(false);
+    requestAnimationFrame(() => {
+      const message = this.transcript()?.nativeElement.querySelector<HTMLElement>('#message-' + CSS.escape(id));
+      message?.scrollIntoView({ block: 'center' });
+      message?.focus({ preventScroll: true });
+    });
+  }
+
   protected replyTo(message: ChatMessage): void {
     this.context.set({ kind: 'reply', message });
     this.composer()?.nativeElement.focus();
+  }
+
+  protected openMessageActions(event: MouseEvent, message: ChatMessage, menu: Menu): void {
+    const actions: MenuItem[] = [
+      { label: 'Reply', icon: 'pi pi-reply', command: () => this.replyTo(message) },
+    ];
+    const text = message.text;
+    if (text && navigator.clipboard) {
+      actions.push({ label: 'Copy text', icon: 'pi pi-copy', command: () => {
+        void navigator.clipboard.writeText(text).catch(() => this.error.set('Could not copy this message.'));
+      } });
+    }
+    if (message.senderId === this.ownId()) {
+      actions.push(
+        { label: 'Edit', icon: 'pi pi-pencil', command: () => this.edit(message) },
+        { label: 'Delete', icon: 'pi pi-trash', command: () => this.confirmDelete(message) },
+      );
+    }
+    this.messageActions.set(actions);
+    menu.toggle(event);
   }
 
   protected edit(message: ChatMessage): void {
@@ -111,7 +171,7 @@ export class ThreadComponent {
   }
 
   protected keydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !matchMedia('(pointer: coarse)').matches) {
       event.preventDefault();
       void this.submit();
     }

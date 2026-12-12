@@ -32,6 +32,14 @@
           "options": {
             "buildTarget": "soci-all-ize:build:development",
             "proxyConfig": "proxy.conf.json"
+          },
+          "configurations": {
+            "lan-https": {
+              "host": "0.0.0.0",
+              "ssl": true,
+              "sslCert": ".angular/lan-cert.pem",
+              "sslKey": ".angular/lan-key.pem"
+            }
           }
         }
       }

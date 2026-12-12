@@ -9,12 +9,15 @@
   "dependencies": {
     "@angular/common": "21.2.27",
     "@angular/core": "21.2.27",
-    "rxjs": "7.8.2",
     "@angular/forms": "21.2.27",
     "@angular/router": "21.2.27",
-    "primeng": "21.1.10",
     "@soci-all-ize/chat": "0.1.0",
     "@soci-all-ize/discover": "0.1.0",
-    "@soci-all-ize/thread": "0.1.0"
+    "@soci-all-ize/live-audio": "0.1.0",
+    "@soci-all-ize/thread": "0.1.0",
+    "@types/leaflet": "1.9.21",
+    "leaflet": "1.9.4",
+    "primeng": "21.1.10",
+    "rxjs": "7.8.2"
   }
 }
