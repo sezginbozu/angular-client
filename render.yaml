@@ -51,6 +51,7 @@ services:
 databases:
   - name: soci-all-ize-db
     databaseName: socialize
+    diskSizeGB: 1
     plan: basic-256mb
     region: frankfurt
     postgresMajorVersion: "17"
