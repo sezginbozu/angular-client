@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: soci-all-ize-web
+    runtime: docker
+    repo: https://github.com/sezginbozu/angular-client
+    branch: master
+    plan: starter
+    region: frankfurt
+    autoDeployTrigger: checksPass
+    healthCheckPath: /
+    envVars:
+      - key: CHAT_API_HOSTPORT
+        fromService:
+          type: pserv
+          name: soci-all-ize-api
+          property: hostport
+
+  - type: pserv
+    name: soci-all-ize-api
+    runtime: docker
+    repo: https://github.com/sezginbozu/spring-boot-api
+    branch: master
+    rootDir: soci-all-ize
+    plan: starter
+    region: frankfurt
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: SERVER_PORT
+        value: "10000"
+      - key: SERVER_ADDRESS
+        value: 0.0.0.0
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: framework
+      - key: SPRING_DATASOURCE_URL
+        value: jdbc:postgresql://${CHAT_DB_HOST}:5432/socialize
+      - key: CHAT_DB_HOST
+        fromDatabase:
+          name: soci-all-ize-db
+          property: host
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: soci-all-ize-db
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: soci-all-ize-db
+          property: password
+
+databases:
+  - name: soci-all-ize-db
+    databaseName: socialize
+    plan: basic-256mb
+    region: frankfurt
+    postgresMajorVersion: "17"
+    ipAllowList: []
