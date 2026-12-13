@@ -34,11 +34,15 @@ services:
       - key: SERVER_FORWARD_HEADERS_STRATEGY
         value: framework
       - key: SPRING_DATASOURCE_URL
-        value: jdbc:postgresql://${CHAT_DB_HOST}:5432/socialize
+        value: jdbc:postgresql://${CHAT_DB_HOST}:5432/${CHAT_DB_NAME}
       - key: CHAT_DB_HOST
         fromDatabase:
           name: soci-all-ize-db
           property: host
+      - key: CHAT_DB_NAME
+        fromDatabase:
+          name: soci-all-ize-db
+          property: database
       - key: SPRING_DATASOURCE_USERNAME
         fromDatabase:
           name: soci-all-ize-db
