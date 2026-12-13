@@ -1,4 +1,5 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { nativeChatOrigin } from '@soci-all-ize/chat';
 import { Component } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter, RouterOutlet } from '@angular/router';
@@ -21,7 +22,12 @@ class App {}
 
 bootstrapApplication(App, {
   providers: [
-    provideHttpClient(),
+    provideHttpClient(withInterceptors([(request, next) => {
+      const origin = nativeChatOrigin();
+      return next(origin && request.url.startsWith('/api/chat/')
+        ? request.clone({ url: origin + request.url, withCredentials: true })
+        : request);
+    }])),
     providePrimeNG({ theme: { preset: Socialize, options: { darkModeSelector: false } } }),
     provideRouter([
       { path: 'sign-in', loadChildren: () => import('@soci-all-ize/auth').then(m => m.AuthModule) },

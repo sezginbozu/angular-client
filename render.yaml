@@ -33,6 +33,14 @@ services:
         value: 0.0.0.0
       - key: SERVER_FORWARD_HEADERS_STRATEGY
         value: framework
+      - key: APP_CHAT_ANDROID_ORIGIN
+        value: https://app.sociallize.invalid
+      - key: APP_CHAT_ALLOWED_ORIGIN
+        value: https://app.sociallize.invalid
+      - key: SERVER_SERVLET_SESSION_COOKIE_SAME_SITE
+        value: "none"
+      - key: SERVER_SERVLET_SESSION_COOKIE_SECURE
+        value: "true"
       - key: SPRING_DATASOURCE_URL
         value: jdbc:postgresql://${CHAT_DB_HOST}:5432/${CHAT_DB_NAME}
       - key: CHAT_DB_HOST

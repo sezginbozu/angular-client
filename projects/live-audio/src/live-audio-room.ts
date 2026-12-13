@@ -1,4 +1,5 @@
 ﻿import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
+import { chatSocketUrl } from '@soci-all-ize/chat';
 
 interface Member {
   id: string;
@@ -180,8 +181,7 @@ export class LiveAudioRoom implements OnDestroy {
 
   private connect(conversationId: string): void {
     this.phase.set('connecting');
-    const url = new URL('/api/chat/audio/socket', location.href);
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = chatSocketUrl('/api/chat/audio/socket');
     url.searchParams.set('conversationId', conversationId);
     const socket = new WebSocket(url);
     this.socket = socket;

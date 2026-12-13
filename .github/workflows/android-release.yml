@@ -1,0 +1,69 @@
+name: Android release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      APK_VERSION_CODE: ${{ github.run_number }}
+      APK_VERSION_NAME: ${{ github.event.release.tag_name || github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm ci
+      - run: npm run android:sync
+      - name: Build and verify signed APK
+        if: github.event_name == 'release'
+        env:
+          APK_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          APK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          APK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          APK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${APK_KEYSTORE_BASE64:?Set the ANDROID_KEYSTORE_BASE64 repository secret}"
+          : "${APK_KEYSTORE_PASSWORD:?Set the ANDROID_KEYSTORE_PASSWORD repository secret}"
+          : "${APK_KEY_ALIAS:?Set the ANDROID_KEY_ALIAS repository secret}"
+          : "${APK_KEY_PASSWORD:?Set the ANDROID_KEY_PASSWORD repository secret}"
+          umask 077
+          export APK_KEYSTORE_PATH="$RUNNER_TEMP/socialize-release.jks"
+          trap 'rm -f "$APK_KEYSTORE_PATH"' EXIT
+          printf '%s' "$APK_KEYSTORE_BASE64" | base64 --decode > "$APK_KEYSTORE_PATH"
+          ./android/gradlew -p android --no-daemon assembleRelease
+          cp android/app/build/outputs/apk/release/app-release.apk Soci-all-ize.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify Soci-all-ize.apk
+          sha256sum Soci-all-ize.apk > Soci-all-ize.apk.sha256
+      - name: Attach APK to GitHub release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$RELEASE_TAG" Soci-all-ize.apk Soci-all-ize.apk.sha256
+      - name: Build a debug APK for manual testing
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          ./android/gradlew -p android --no-daemon assembleDebug
+          cp android/app/build/outputs/apk/debug/app-debug.apk Soci-all-ize-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: Soci-all-ize-debug
+          path: Soci-all-ize-debug.apk
+          if-no-files-found: error

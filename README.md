@@ -137,3 +137,29 @@ root to update the workspace links and lockfile.
 The locked Angular framework version is **21.2.27**, with CLI **21.2.32**
 and MIT-licensed PrimeNG **21.1.10**. This keeps installation compatible with
 PrimeNG's Angular peer requirements and requires no PrimeUI license key.
+
+## Android downloads
+
+Published GitHub Releases attach a signed `Soci-all-ize.apk` and its SHA-256
+checksum after the **Android release** workflow completes. The app ID is
+`com.sociallize.app`. Keep the same signing key for every release so Android
+can upgrade installed copies. This workflow uses its run number as Android's
+increasing version code.
+
+Before publishing the first release, generate an Android release keystore with
+Android Studio or `keytool` and back it up securely. In the repository's
+**Settings → Secrets and variables → Actions**, add:
+
+- `ANDROID_KEYSTORE_BASE64` — Base64 of the keystore file
+- `ANDROID_KEYSTORE_PASSWORD` — keystore password
+- `ANDROID_KEY_ALIAS` — signing key alias
+- `ANDROID_KEY_PASSWORD` — signing key password
+
+For a lightweight installation test, run **Actions → Android release → Run
+workflow**. The run attaches a separately signed debug APK as an Actions
+artifact. Android requires uninstalling that debug build before installing
+the release-signed APK. Only the release-signed APK is attached to releases.
+
+The Android app bundles Angular and uses the production Render chat API.
+For local builds, use JDK 21 and Android SDK 36, run `npm run android:sync`,
+then build the `assembleDebug` Gradle task from the `android` directory.

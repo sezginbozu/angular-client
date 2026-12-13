@@ -1,3 +1,4 @@
+import { chatSocketUrl } from './chat-endpoints';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { switchMap } from 'rxjs';
@@ -193,8 +194,7 @@ export class ChatApi {
   }
 
   live(onMessage: (message: ChatMessage) => void): WebSocket {
-    const url = new URL('/ws/chat', location.href);
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = chatSocketUrl('/ws/chat');
     const socket = new WebSocket(url);
     socket.addEventListener('message', event => {
       let message: ChatMessage;
