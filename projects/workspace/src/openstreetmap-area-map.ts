@@ -7,7 +7,8 @@ export function createLeafletRenderer({
   return {
     prepare: () => import('leaflet'),
     async mount(host, { initialCenter, onViewportChange, onStatus }) {
-      const leaflet = await import('leaflet');
+      const module = await import('leaflet');
+      const leaflet = 'default' in module ? module.default as typeof module : module;
       const map = leaflet.map(host, { minZoom: 2, worldCopyJump: true })
         .setView(initialCenter ?? [20, 0], initialCenter ? 10 : 2);
       const tiles = leaflet.tileLayer(tileUrl, {
