@@ -163,3 +163,7 @@ the release-signed APK. Only the release-signed APK is attached to releases.
 The Android app bundles Angular and uses the production Render chat API.
 For local builds, use JDK 21 and Android SDK 36, run `npm run android:sync`,
 then build the `assembleDebug` Gradle task from the `android` directory.
+
+The live web app checks the latest stable GitHub release on page load and
+shows the Android download prompt only after a signed APK has been attached.
+An installed Android app skips the prompt when it already has that release.

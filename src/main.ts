@@ -6,6 +6,7 @@ import { provideRouter, RouterOutlet } from '@angular/router';
 import { definePreset } from '@primeuix/themes';
 import Aura from '@primeuix/themes/aura';
 import { providePrimeNG } from 'primeng/config';
+import { AndroidReleaseNoticeComponent } from './android-release-notice.component';
 
 const Socialize = definePreset(Aura, {
   semantic: {
@@ -17,7 +18,11 @@ const Socialize = definePreset(Aura, {
   },
 });
 
-@Component({ selector: 'app-root', imports: [RouterOutlet], template: '<router-outlet />' })
+@Component({
+  selector: 'app-root',
+  imports: [RouterOutlet, AndroidReleaseNoticeComponent],
+  template: '<router-outlet /><app-android-release-notice />',
+})
 class App {}
 
 bootstrapApplication(App, {

@@ -8,3 +8,5 @@ dist
 **/.env
 *.patch
 angular-local-changes.txt
+
+android
