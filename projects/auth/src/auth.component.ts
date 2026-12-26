@@ -1,3 +1,5 @@
+import { DestroyRef, ElementRef, viewChild } from '@angular/core';
+import { android, loadGoogle, nativeGoogle } from './google';
 import { NgIf } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
@@ -15,6 +17,54 @@ import { ChatApi, chatError } from '@soci-all-ize/chat';
   styleUrl: './auth.component.css',
 })
 export class AuthComponent {
+  protected readonly android = android;
+  protected readonly googleReady = signal(false);
+  private readonly button = viewChild.required<ElementRef<HTMLElement>>('googleButton');
+  private readonly destroy = inject(DestroyRef);
+  private options?: {clientId: string; nonce: string};
+
+  async ngAfterViewInit(): Promise<void> {
+    try {
+      const options = await firstValueFrom(this.api.googleOptions());
+      if (!options.clientId || this.destroy.destroyed) return;
+      this.options = options;
+      if (!android) {
+        const identity = await loadGoogle();
+        if (this.destroy.destroyed) return;
+        identity.initialize({
+          client_id: options.clientId, nonce: options.nonce,
+          callback: result => void this.google(result.credential),
+        });
+        identity.renderButton(this.button().nativeElement, {
+          theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill',
+        });
+      }
+      this.googleReady.set(true);
+    } catch {
+      this.error.set('Google sign-in is unavailable. Reload to retry or use your password.');
+    }
+  }
+
+  protected async google(credential?: string): Promise<void> {
+    if (!this.options || this.busy() || this.destroy.destroyed) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      if (android) credential = (await nativeGoogle.signIn(this.options)).credential;
+      if (!credential) throw new Error();
+      await firstValueFrom(this.api.googleLogin(credential));
+      this.password = '';
+      await this.router.navigateByUrl('/messages', { replaceUrl: true });
+    } catch (error) {
+      if ((error as {code?: string})?.code === 'CANCELED') return;
+      this.error.set(error instanceof HttpErrorResponse && error.status === 409
+        ? 'This email is already registered. Use your original sign-in method.'
+        : 'Google sign-in failed. Reload the page and try again.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   private readonly api = inject(ChatApi);
   private readonly router = inject(Router);
   protected readonly registering = signal(false);

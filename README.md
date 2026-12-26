@@ -167,3 +167,21 @@ then build the `assembleDebug` Gradle task from the `android` directory.
 The live web app checks the latest stable GitHub release on page load and
 shows the Android download prompt only after a signed APK has been attached.
 An installed Android app skips the prompt when it already has that release.
+
+## Google sign-in
+
+The sign-in and registration screens share the same Google button. It appears when
+the API returns a configured client ID from GET /api/chat/auth/google.
+
+1. In Google Cloud configure the consent screen and create a Web application OAuth
+   client. Add the exact web origins, including the development port and production
+   HTTPS origin, under Authorized JavaScript origins. Add testers if in testing mode.
+2. Set GOOGLE_CLIENT_ID on the Spring API to that web client ID. Apply the API's
+   db/chat-google.sql migration before rollout. No client secret is needed.
+3. For Android create Android OAuth clients in the same project for com.sociallize.app
+   and each signing certificate SHA-1 (debug, release or Play App Signing as applicable).
+   Run npm run android:sync and rebuild. Credential Manager uses the web client ID
+   from the API as the audience.
+4. Test a new account, accept the privacy notice, sign out, then sign in again
+   and confirm the profile is preserved. Verify cancellation leaves password login
+   usable. If the email belongs to a password account, use its original login.

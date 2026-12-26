@@ -6,6 +6,11 @@
       <p class="muted">{{ registering() ? 'Choose your interests after signing up.' : 'Open your conversations and find people who share your interests.' }}</p>
     </header>
     <ng-container *ngIf="error()"> <p class="feedback" role="alert">{{ error() }}</p> </ng-container>
+    <div class="google" [hidden]="!googleReady()" [attr.inert]="busy() ? '' : null">
+      <div #googleButton></div>
+      <p-button *ngIf="android" label="Continue with Google" [outlined]="true" (onClick)="google()" />
+      <span class="muted">or</span>
+    </div>
     <form #form="ngForm" (ngSubmit)="submit()">
       <div class="field">
         <label for="username">Username</label>

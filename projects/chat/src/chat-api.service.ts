@@ -86,6 +86,14 @@ export interface Registration {
 export class ChatApi {
   private readonly http = inject(HttpClient);
   private readonly root = '/api/chat';
+  googleOptions() {
+    return this.http.get<{clientId: string; nonce: string}>(this.root + '/auth/google');
+  }
+
+  googleLogin(credential: string) {
+    return this.write<void>('POST', '/auth/google', { credential });
+  }
+
 
   register(account: Registration) {
     return this.write<ChatUser>('POST', '/auth/register', account);

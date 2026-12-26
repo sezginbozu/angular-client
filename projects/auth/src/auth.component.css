@@ -23,3 +23,6 @@ header p { line-height: 1.45; }
 form { display: grid; gap: 1rem; }
 form input { min-height: 2.75rem; border-radius: .75rem; }
 .auth-card > p-button { justify-self: center; }
+.google:not([hidden]) { display: grid; justify-items: center; gap: 1rem; }
+.google span { display: flex; align-items: center; gap: .8rem; width: 100%; }
+.google span::before, .google span::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
