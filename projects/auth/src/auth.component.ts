@@ -1,4 +1,4 @@
-import { DestroyRef, ElementRef, viewChild } from '@angular/core';
+import { ChangeDetectorRef, DestroyRef, ElementRef, isDevMode, viewChild } from '@angular/core';
 import { android, loadGoogle, nativeGoogle } from './google';
 import { NgIf } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -19,6 +19,7 @@ import { ChatApi, chatError } from '@soci-all-ize/chat';
 export class AuthComponent {
   protected readonly android = android;
   protected readonly googleReady = signal(false);
+  private readonly changes = inject(ChangeDetectorRef);
   private readonly button = viewChild.required<ElementRef<HTMLElement>>('googleButton');
   private readonly destroy = inject(DestroyRef);
   private options?: {clientId: string; nonce: string};
@@ -26,7 +27,11 @@ export class AuthComponent {
   async ngAfterViewInit(): Promise<void> {
     try {
       const options = await firstValueFrom(this.api.googleOptions());
-      if (!options.clientId || this.destroy.destroyed) return;
+      if (this.destroy.destroyed) return;
+      if (!options.clientId || !options.nonce) {
+        if (isDevMode()) this.error.set('Google sign-in is disabled. Check GOOGLE_CLIENT_ID on the Spring API and restart it.');
+        return;
+      }
       this.options = options;
       if (!android) {
         const identity = await loadGoogle();
@@ -35,13 +40,21 @@ export class AuthComponent {
           client_id: options.clientId, nonce: options.nonce,
           callback: result => void this.google(result.credential),
         });
+        // Google measures its container when creating the sign-in iframe.
+        this.googleReady.set(true);
+        this.changes.detectChanges();
         identity.renderButton(this.button().nativeElement, {
           theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill',
         });
+      } else {
+        this.googleReady.set(true);
       }
-      this.googleReady.set(true);
     } catch {
-      this.error.set('Google sign-in is unavailable. Reload to retry or use your password.');
+      this.googleReady.set(false);
+      this.error.set(!this.options
+        ? (isDevMode() ? 'Cannot load /api/chat/auth/google. Check the Spring API and Angular proxy, then reload.'
+          : 'Google sign-in is unavailable. Reload to retry or use your password.')
+        : 'Could not load Google Identity Services. Check whether accounts.google.com is blocked, then reload.');
     }
   }
 

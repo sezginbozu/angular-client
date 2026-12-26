@@ -185,3 +185,15 @@ the API returns a configured client ID from GET /api/chat/auth/google.
 4. Test a new account, accept the privacy notice, sign out, then sign in again
    and confirm the profile is preserved. Verify cancellation leaves password login
    usable. If the email belongs to a password account, use its original login.
+
+### Troubleshooting local Google sign-in
+
+Run Spring Boot from the API's soci-all-ize directory so Spring reads
+config/application-default.properties with the default profile. An environment
+variable named GOOGLE_CLIENT_ID overrides the public web ID there.
+
+Open http://localhost:4200/api/chat/auth/google through the Angular dev server.
+A working setup returns both clientId and nonce. If port 8080 is occupied,
+start Spring with SERVER_PORT=18080 and run
+`npm start -- --proxy-config proxy.18080.json` in this repository.
+Reload http://localhost:4200/sign-in after Spring finishes starting.
