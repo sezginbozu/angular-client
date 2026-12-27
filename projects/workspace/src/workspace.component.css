@@ -101,7 +101,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
   .sidebar, .conversation-panel { height: 100%; }
   .sidebar { border: none; }
   .conversation-panel, .thread-open .sidebar { display: none; }
-  .thread-open .conversation-panel { display: block; }
+  .thread-open .conversation-panel { display: flex; flex-direction: column; }
 }
 .privacy-card { display: grid; gap: 1rem; width: min(100%, 32rem); padding: clamp(1rem, 5vw, 1.8rem); border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--surface); box-shadow: var(--surface-shadow); }
 .privacy-card ul { display: grid; gap: .55rem; padding-inline-start: 1.2rem; margin: 0; line-height: 1.45; color: var(--muted); }
@@ -180,21 +180,36 @@ legend { padding: 0 .3rem; font-weight: 650; }
 .notification-dismiss { grid-column: 4; }
 
 .chat-requests { display: grid; gap: .75rem; margin-bottom: 1rem; }
-.chat-request, .chat-scope {
+.chat-request {
   padding: .7rem 1rem;
   border: 1px solid var(--line);
   background: var(--surface);
   border-radius: .8rem;
 }
 .chat-request { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
-.chat-scope { font-size: .85rem; overflow-wrap: anywhere; }
+
 .scope-warning { background: #fff3d9; color: #603a05; border-color: #e4b753; }
 .conversation-panel:has(app-chat-thread) {
   display: flex;
   flex-direction: column;
 }
 .conversation-panel > app-chat-thread {
-  flex: 1;
+  flex: 1 1 0;
+  height: auto;
   min-height: 0;
 }
-.chat-scope { flex: none; }
+
+.chat-scope { flex: none; padding: .2rem .7rem; border-bottom: 1px solid var(--line); }
+.chat-scope p { margin: .2rem 0 .4rem; font-size: .8rem; overflow-wrap: anywhere; }
+.connection-bar { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.interest-chip { min-width: 0; display: inline-flex; align-items: center; gap: .4rem; padding: .22rem .55rem;
+  border-radius: 1rem; font-size: .75rem; color: var(--accent-dark); background: var(--accent-wash); }
+.interest-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.connection-menu { flex: none; position: relative; }
+.connection-menu summary { display: grid; place-items: center; width: 2.75rem; height: 2.25rem; cursor: pointer; list-style: none; }
+.connection-menu summary::-webkit-details-marker { display: none; }
+.connection-menu-actions { position: absolute; z-index: 4; inset-inline-end: 0; top: 100%; min-width: 11rem;
+  padding: .25rem; background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; box-shadow: var(--surface-shadow); }
+.connection-menu-actions button { display: block; width: 100%; padding: .6rem .65rem; text-align: start;
+  background: transparent; color: inherit; border: 0; border-radius: .35rem; cursor: pointer; }
+.connection-menu-actions button:is(:hover, :focus-visible) { background: var(--wash); }

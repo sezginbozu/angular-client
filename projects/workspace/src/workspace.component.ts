@@ -361,15 +361,44 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (this.stopped || revision !== this.connectionRevision) return;
       const open = this.activeConnection();
       this.connections.set(items);
-      if (open && items.some(item => item.id === open.id && item.status === 'BLOCKED')) {
+      if (open && !items.some(item => item.conversationId === open.conversationId && item.status === 'ACCEPTED')) {
         this.closeThread();
-        this.error.set('This chat ended because the scope warning expired. The connection cannot be reopened.');
+        this.error.set('This connection has ended.');
         void this.refreshInbox();
       }
     } catch (error) {
       if (revision === this.connectionRevision && !this.unauthorized(error) && this.section() === 'discover') {
         this.error.set(chatError(error, 'Could not load chat requests.'));
       }
+    }
+  }
+
+  protected confirmEndConnection(conversationId: string, block: boolean): void {
+    this.confirmation.confirm({
+      header: block ? 'Block connection?' : 'Remove connection?',
+      message: block
+        ? 'This closes the chat and prevents either person from sending a new request.'
+        : 'This closes the chat. Either person can send a new request later.',
+      acceptLabel: block ? 'Block' : 'Remove',
+      rejectLabel: 'Cancel',
+      acceptButtonProps: { severity: 'danger' },
+      accept: () => void this.endConnection(conversationId, block),
+    });
+  }
+
+  private async endConnection(conversationId: string, block: boolean): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await firstValueFrom(block ? this.api.blockConnection(conversationId) : this.api.removeConnection(conversationId));
+      if (this.selectedId() === conversationId) this.closeThread();
+      this.inbox.update(items => items.filter(item => item.id !== conversationId));
+      await Promise.all([this.refreshConnections(), this.refreshInbox()]);
+    } catch (error) {
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not update the connection.'));
+    } finally {
+      this.busy.set(false);
     }
   }
 

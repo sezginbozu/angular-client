@@ -133,6 +133,14 @@ export class ChatApi {
     return this.write<ConnectionView>('PUT', '/connections/' + encodeURIComponent(id), { accept });
   }
 
+  removeConnection(conversationId: string) {
+    return this.write<void>('DELETE', '/connections/' + encodeURIComponent(conversationId));
+  }
+
+  blockConnection(conversationId: string) {
+    return this.write<void>('PUT', '/connections/' + encodeURIComponent(conversationId) + '/block');
+  }
+
   profile() {
     return this.http.get<Profile>(this.root + '/profile');
   }
