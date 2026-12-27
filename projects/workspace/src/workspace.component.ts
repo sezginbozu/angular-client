@@ -365,6 +365,14 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     }
   }
 
+  protected onScopeRemoved(conversationId: string, reason: string): void {
+    if (this.selectedId() === conversationId) this.closeThread();
+    this.inbox.update(items => items.filter(item => item.id !== conversationId));
+    this.error.set(reason);
+    void this.refreshConnections();
+    void this.refreshInbox();
+  }
+
   protected backToInbox(): void {
     this.threadOpen.set(false);
   }

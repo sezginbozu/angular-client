@@ -29,7 +29,6 @@ export interface ConnectionView {
   status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'BLOCKED';
   conversationId: string | null;
   topics: string | null;
-  warningUntil: string | null;
 }
 export interface ProfilePlaces {
   areas?: Partial<Record<PlaceCategory, PlaceArea>>;

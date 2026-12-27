@@ -1,4 +1,5 @@
 import { DatePipe, NgFor, NgIf } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
@@ -33,6 +34,7 @@ export class ThreadComponent {
   readonly reload = output<void>();
   readonly back = output<void>();
   readonly showGroup = output<void>();
+  readonly scopeRemoved = output<string>();
   protected readonly initials = initials;
   protected readonly title = computed(() => conversationTitle(this.conversation(), this.ownId()));
   protected readonly peer = computed(() => this.conversation().participants.find(user => user.id !== this.ownId()));
@@ -203,6 +205,11 @@ export class ThreadComponent {
       this.draft.set('');
       this.context.set(null);
     } catch (error) {
+      if (error instanceof HttpErrorResponse && error.error?.removedFromChat === true) {
+        this.scopeRemoved.emit(chatError(error, 'You were removed from this chat.'));
+        return;
+      }
+      if (error instanceof HttpErrorResponse && error.status === 422) this.retry = undefined;
       this.error.set(chatError(error, 'Could not save the message. Your text is still here. Try again.'));
     } finally {
       this.busy.set(false);

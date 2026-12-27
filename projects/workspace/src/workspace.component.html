@@ -90,7 +90,7 @@
           <ng-container *ngIf="active() as selected; else elseBlock5">
             <ng-container *ngFor="let conversation of [selected]; trackBy: trackById">
               @if (activeConnection(); as connection) {
-                <aside class="chat-scope" [class.scope-warning]="connection.warningUntil" role="status">
+                <aside class="chat-scope" role="status">
                   <div class="connection-bar">
                     <span class="interest-chip" [title]="'Shared interests · ' + connection.topics">
                       <i class="pi pi-tag" aria-hidden="true"></i>
@@ -108,15 +108,12 @@
                       </div>
                     </details>
                   </div>
-                  @if (connection.warningUntil) {
-                    <p>Send an on-topic message by {{ connection.warningUntil | date:'medium' }} or this connection will end permanently.</p>
-                  }
                 </aside>
               }
               <app-chat-thread [conversation]="conversation" [ownId]="current.user.id" [messages]="messages()"
                 [loading]="historyLoading()" [historyError]="historyError()" [hasOlder]="!!nextBefore()" [olderBusy]="olderBusy()"
                 (changed)="acceptMessage($event)" (back)="backToInbox()" (loadOlder)="loadHistory(true)"
-                (reload)="loadHistory()" (showGroup)="openGroup()" />
+                (reload)="loadHistory()" (showGroup)="openGroup()" (scopeRemoved)="onScopeRemoved(conversation.id, $event)" />
             </ng-container>
           </ng-container> <ng-template #elseBlock5>
             <div class="thread-placeholder empty-state">
@@ -419,7 +416,7 @@
     @if (pendingPrivacy() !== null && !accountLoading()) {
       <section class="privacy-card" aria-labelledby="privacy-heading">
         <h1 id="privacy-heading">Before you get started</h1>
-        <p>Google Gemini receives proposed chat messages, shared interests, and recent text to check for abusive or sexual content, external contact details, and off-topic messages. Continued off-topic activity after five minutes triggers a warning. If it is unresolved after 24 hours, the connection closes permanently.</p>
+        <p>Google Gemini receives proposed chat messages, shared interests, and recent text to check for abusive or sexual content, external contact details, and off-topic messages. Off-topic messages are blocked and count toward your five warnings in that chat. A sixth warning removes you from the chat.</p>
         <ul>
           <li>Text messages pass through Soci-all-ize and expire after seven days.</li>
           <li>Calls use WebRTC. This prototype does not record calls or analyze their audio or video.</li>
