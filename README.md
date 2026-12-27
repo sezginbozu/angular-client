@@ -37,7 +37,7 @@ from the Angular repository in PowerShell.
 ```powershell
 mkcert -install
 New-Item -ItemType Directory -Force .angular | Out-Null
-mkcert -cert-file .angular/lan-cert.pem -key-file .angular/lan-key.pem 192.168.1.6
+mkcert -cert-file .angular/lan-cert.pem -key-file .angular/lan-key.pem 192.168.1.6 localhost
 npm run start:lan
 ```
 
@@ -46,10 +46,18 @@ to the phone and install it as a **CA certificate** in Android Settings. If
 Android's file picker needs a certificate extension, rename the copy to
 `rootCA.crt`. Keep `rootCA-key.pem` and `lan-key.pem` on the computer.
 
-Set `APP_CHAT_ALLOWED_ORIGIN=https://192.168.1.6:4200` in Spring Boot's
-environment and restart the backend. On both devices, open
-`https://192.168.1.6:4200` without certificate warnings. Sign in on each
-device, join the same conversation, and allow microphone access when prompted.
+For simultaneous desktop and phone testing, set this Spring Boot environment
+variable, replacing the example IP with the computer's LAN address.
+
+```text
+APP_CHAT_ALLOWED_ORIGIN=https://192.168.1.6:4200,https://localhost:4200,http://localhost:4200
+```
+
+An IntelliJ VM option named `-Dapp.chat.allowed-origin` takes precedence.
+Remove that option if using the environment variable. Restart Spring Boot,
+open `https://192.168.1.6:4200` on the phone and `https://localhost:4200` on
+the computer, and check for certificate warnings. Sign in with two accounts
+and confirm both headers show **Live** before joining a call.
 
 ## Start the app
 
