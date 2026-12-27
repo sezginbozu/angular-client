@@ -12,31 +12,7 @@
       <input pInputText id="people-search" type="search" maxlength="100" placeholder="Search by name or username"
         [ngModel]="query()" (ngModelChange)="search($event)">
     </div>
-    <ng-container *ngIf="!inviting()">
-      <p-button [label]="grouping() ? 'Cancel group' : 'New group'" [ariaLabel]="grouping() ? 'Cancel group' : 'New group'" [icon]="grouping() ? 'pi pi-times' : 'pi pi-users'"
-        severity="secondary" [outlined]="true" (onClick)="toggleGrouping()" />
-    </ng-container>
   </div>
-  <ng-container *ngIf="grouping()">
-    <form class="group-form" #groupForm="ngForm" (ngSubmit)="group()">
-      <div class="field">
-        <label for="group-name">Group name</label>
-        <input pInputText id="group-name" name="title" [(ngModel)]="groupTitle" maxlength="120" required>
-      </div>
-      <div class="selected-people">
-        <ng-container *ngFor="let match of selected(); trackBy: trackByUserId">
-          <button type="button" pButton [text]="true" size="small" (click)="pick(match)"
-            [attr.aria-label]="'Remove ' + match.user.displayName + ' from selection'">
-            {{ match.user.displayName }} <i class="pi pi-times" aria-hidden="true"></i>
-          </button>
-        </ng-container>
-        <ng-container *ngIf="!selected().length">
-          <span class="muted">Select up to 49 people.</span>
-        </ng-container>
-      </div>
-      <p-button type="submit" label="Create group" [loading]="busy()" [disabled]="!selected().length || !groupTitle.trim() || busy()" />
-    </form>
-  </ng-container>
   <ng-container *ngIf="error()">
     <p class="feedback" role="alert">{{ error() }}</p>
     <p-button label="Retry search" [text]="true" (onClick)="load(0)" />
@@ -63,13 +39,14 @@
           }
         </div>
         <div class="person-actions">
-          <p-button [label]="grouping() ? (isSelected(match.user.id) ? 'Selected' : 'Select') : (inviting() ? 'Add' : 'Message')"
-            [outlined]="!isSelected(match.user.id)" [disabled]="busy()" size="small"
-            [ariaLabel]="(grouping() ? (isSelected(match.user.id) ? 'Deselect ' : 'Select ') : (inviting() ? 'Add ' : 'Message ')) + match.user.displayName"
-            (onClick)="pick(match)" />
-          @if (callsEnabled() && !grouping() && !inviting()) {
-            <p-button label="Video call" icon="pi pi-video" size="small" [outlined]="true" [disabled]="busy()"
-              [ariaLabel]="'Video call with ' + match.user.displayName" (onClick)="startCall.emit(match.user.id)" />
+          @let relation = connection(match.user.id);
+          @if (!relation || relation.status === 'ACCEPTED' || inviting()) {
+            <p-button [label]="inviting() ? 'Add' : relation ? 'Open chat' : 'Request chat'"
+              [disabled]="busy()" size="small" (onClick)="pick(match)" />
+          } @else if (relation.status === 'PENDING') {
+            <span class="muted">{{ relation.incoming ? 'Request received' : 'Request sent' }}</span>
+          } @else {
+            <span class="muted">Connection unavailable</span>
           }
         </div>
       </li>

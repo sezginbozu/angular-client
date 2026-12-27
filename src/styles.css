@@ -65,3 +65,11 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
     border-radius: 0;
   }
 }
+
+.home-link {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: none;
+}

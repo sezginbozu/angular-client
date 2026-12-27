@@ -5,7 +5,7 @@ import { AvatarModule } from 'primeng/avatar';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
-import { ChatApi, chatError, Match, initials, trackById } from '@soci-all-ize/chat';
+import { ChatApi, chatError, ConnectionView, Match, initials, trackById } from '@soci-all-ize/chat';
 
 @Component({
   selector: 'app-discover',
@@ -25,19 +25,15 @@ export class DiscoverComponent implements OnInit, OnDestroy {
   readonly excludedIds = input<readonly string[]>([]);
   readonly busy = input(false);
   readonly startChat = output<{ ids: string[]; title?: string }>();
-  readonly startCall = output<string>();
-  readonly callsEnabled = input(true);
+  readonly connections = input<readonly ConnectionView[]>([]);
   readonly openProfile = output<void>();
   protected readonly initials = initials;
   protected readonly query = signal('');
   protected readonly matches = signal<Match[]>([]);
   protected readonly visible = computed(() => this.matches().filter(match => !this.excludedIds().includes(match.user.id)));
-  protected readonly grouping = signal(false);
-  protected readonly selected = signal<Match[]>([]);
   protected readonly pending = signal(false);
   protected readonly nextOffset = signal<number | null>(null);
   protected readonly error = signal('');
-  protected groupTitle = '';
   private timer?: ReturnType<typeof setTimeout>;
   private revision = 0;
 
@@ -77,29 +73,11 @@ export class DiscoverComponent implements OnInit, OnDestroy {
     }
   }
 
-  protected isSelected(id: string): boolean {
-    return this.selected().some(match => match.user.id === id);
+  protected connection(id: string): ConnectionView | undefined {
+    return this.connections().find(connection => connection.peer.id === id);
   }
 
   protected pick(match: Match): void {
-    if (!this.grouping()) {
-      this.startChat.emit({ ids: [match.user.id] });
-      return;
-    }
-    const id = match.user.id;
-    this.selected.update(current => this.isSelected(id)
-      ? current.filter(person => person.user.id !== id)
-      : current.length < 49 ? [...current, match] : current);
-  }
-
-  protected group(): void {
-    const title = this.groupTitle.trim();
-    if (title && this.selected().length) this.startChat.emit({ title, ids: this.selected().map(match => match.user.id) });
-  }
-
-  protected toggleGrouping(): void {
-    this.grouping.update(value => !value);
-    this.selected.set([]);
-    this.groupTitle = '';
+    this.startChat.emit({ ids: [match.user.id] });
   }
 }

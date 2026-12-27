@@ -12,7 +12,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 
-import { ChatApi, ChatConversation, ChatUser, chatError, ChatMessage, Interest, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
+import { ChatApi, ChatConversation, ConnectionView, ChatUser, chatError, ChatMessage, Interest, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
 import { DiscoverModule } from '@soci-all-ize/discover';
 import { LiveAudioComponent } from '@soci-all-ize/live-audio';
 import { ThreadModule } from '@soci-all-ize/thread';
@@ -123,6 +123,13 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected groupTitle = '';
   private socket?: WebSocket;
   private reconnect?: ReturnType<typeof setTimeout>;
+  protected readonly connections = signal<ConnectionView[]>([]);
+  protected readonly pendingRequests = computed(() => this.connections().filter(item => item.status === 'PENDING'));
+  protected readonly activeConnection = computed(() =>
+    this.connections().find(item => item.conversationId && item.conversationId === this.selectedId()));
+  private connectionPoll?: ReturnType<typeof setInterval>;
+  private connectionRevision = 0;
+
   private syncingHistory = false;
   protected readonly alerts = signal<ChatAlert[]>([]);
   protected readonly presenceAlertError = signal('');
@@ -156,6 +163,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.generation++;
     clearTimeout(this.reconnect);
     clearInterval(this.poll);
+    clearInterval(this.connectionPoll);
+    this.connectionRevision++;
     clearInterval(this.presencePoll);
     clearInterval(this.nearbyPoll);
     this.alertTimers.forEach(timer => clearTimeout(timer));
@@ -200,6 +209,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
         if (!document.hidden) void this.refreshInbox();
       }, 20_000);
       await this.refreshInbox();
+      void this.refreshConnections();
+      this.connectionPoll ??= setInterval(() => void this.refreshConnections(), 5000);
       if (this.stopped) return;
       void this.checkPresence();
       void this.checkNearby();
@@ -243,6 +254,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (this.interests().length === 0) void this.loadInterests();
     }
     if (section === 'messages') this.markRead();
+    if (section === 'discover') void this.refreshConnections();
   }
 
   protected title(conversation: ChatConversation): string {
@@ -336,21 +348,64 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.threadOpen.set(false);
   }
 
-  protected async startChat(request: { ids: string[]; title?: string }, destination: 'messages' | 'live-audio' = 'messages'): Promise<void> {
+  protected goHome(): void {
+    this.closeThread();
+    this.navigate('messages');
+  }
+
+  private async refreshConnections(): Promise<void> {
+    if (this.stopped) return;
+    const revision = ++this.connectionRevision;
+    try {
+      const items = await firstValueFrom(this.api.connections());
+      if (this.stopped || revision !== this.connectionRevision) return;
+      const open = this.activeConnection();
+      this.connections.set(items);
+      if (open && items.some(item => item.id === open.id && item.status === 'BLOCKED')) {
+        this.closeThread();
+        this.error.set('This chat ended because the scope warning expired. The connection cannot be reopened.');
+        void this.refreshInbox();
+      }
+    } catch (error) {
+      if (revision === this.connectionRevision && !this.unauthorized(error) && this.section() === 'discover') {
+        this.error.set(chatError(error, 'Could not load chat requests.'));
+      }
+    }
+  }
+
+  protected async startChat(request: { ids: string[] }): Promise<void> {
+    if (this.busy() || request.ids.length !== 1) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const connection = await firstValueFrom(this.api.requestConnection(request.ids[0]));
+      if (connection.conversationId) {
+        const conversation = await firstValueFrom(this.api.conversation(connection.conversationId));
+        this.saveSummary(conversation);
+        this.select(conversation);
+      }
+      await this.refreshConnections();
+    } catch (error) {
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not request this chat.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async respondToRequest(id: string, accept: boolean): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
     try {
-      const conversation = await firstValueFrom(this.api.create(request.title ? 'GROUP' : 'DIRECT', request.ids, request.title));
-      this.saveSummary(conversation);
-      if (destination === 'live-audio') {
-        this.callConversationId.set(conversation.id);
-        this.navigate(destination);
-      } else {
+      const connection = await firstValueFrom(this.api.decideConnection(id, accept));
+      await this.refreshConnections();
+      if (connection.conversationId) {
+        const conversation = await firstValueFrom(this.api.conversation(connection.conversationId));
+        this.saveSummary(conversation);
         this.select(conversation);
       }
     } catch (error) {
-      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not start this conversation.'));
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not update the request.'));
     } finally {
       this.busy.set(false);
     }

@@ -18,12 +18,14 @@
   </aside>
   <div class="workspace" [class.mobile-thread]="section() === 'messages' && threadOpen()">
     <header class="topbar">
-      <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
+      <button type="button" class="wordmark home-link" aria-label="Sociallize home" (click)="goHome()"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</button>
       <nav aria-label="Workspace">
         <button pButton type="button" [text]="true" [attr.aria-current]="section() === 'messages' ? 'page' : null"
           (click)="navigate('messages')"><i class="pi pi-comments" aria-hidden="true"></i> Messages</button>
         <button pButton type="button" [text]="true" [attr.aria-current]="section() === 'discover' ? 'page' : null"
-          (click)="navigate('discover')"><i class="pi pi-compass" aria-hidden="true"></i> Discover</button>
+          (click)="navigate('discover')"><i class="pi pi-compass" aria-hidden="true"></i> Discover
+          @if (pendingRequests().length) { <span aria-label="Pending requests">({{ pendingRequests().length }})</span> }
+        </button>
         @if (callsEnabled()) {
           <button pButton type="button" [text]="true" [attr.aria-current]="section() === 'live-audio' ? 'page' : null"
             (click)="navigate('live-audio')"><i class="pi pi-video" aria-hidden="true"></i> Calls</button>
@@ -87,6 +89,14 @@
         <section class="conversation-panel" aria-label="Active conversation">
           <ng-container *ngIf="active() as selected; else elseBlock5">
             <ng-container *ngFor="let conversation of [selected]; trackBy: trackById">
+              @if (activeConnection(); as connection) {
+                <aside class="chat-scope" [class.scope-warning]="connection.warningUntil" role="status">
+                  <strong>Shared interests</strong> {{ connection.topics }}
+                  @if (connection.warningUntil) {
+                    <p>Return to these interests by {{ connection.warningUntil | date:'medium' }} or this connection will end permanently.</p>
+                  }
+                </aside>
+              }
               <app-chat-thread [conversation]="conversation" [ownId]="current.user.id" [messages]="messages()"
                 [loading]="historyLoading()" [historyError]="historyError()" [hasOlder]="!!nextBefore()" [olderBusy]="olderBusy()"
                 (changed)="acceptMessage($event)" (back)="backToInbox()" (loadOlder)="loadHistory(true)"
@@ -105,8 +115,25 @@
     </ng-container> <ng-template #elseBlock2><ng-container *ngIf="section() === 'discover'; else elseBlock3">
       <main class="work-page">
         <h1>Discover people</h1>
-        <app-discover [hasInterests]="current.interests.length > 0" [busy]="busy()" [callsEnabled]="callsEnabled()"
-          (startChat)="startChat($event)" (startCall)="startChat({ ids: [$event] }, 'live-audio')" (openProfile)="navigate('profile')" />
+        @if (pendingRequests().length) {
+          <section class="chat-requests" aria-labelledby="request-heading">
+            <h2 id="request-heading">Chat requests</h2>
+            @for (request of pendingRequests(); track request.id) {
+              <div class="chat-request">
+                <span><strong>{{ request.peer.displayName }}</strong>
+                  {{ request.incoming ? 'wants to start a text chat' : 'has a pending request from you' }}</span>
+                @if (request.incoming) {
+                  <div class="action-row">
+                    <p-button label="Accept" size="small" [disabled]="busy()" (onClick)="respondToRequest(request.id, true)" />
+                    <p-button label="Decline" size="small" [text]="true" [disabled]="busy()" (onClick)="respondToRequest(request.id, false)" />
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        }
+        <app-discover [hasInterests]="current.interests.length > 0" [busy]="busy()" [connections]="connections()"
+          (startChat)="startChat($event)" (openProfile)="navigate('profile')" />
       </main>
     </ng-container> <ng-template #elseBlock3>
     @if (section() === 'live-audio') {
@@ -286,10 +313,11 @@
   <p-confirmdialog />
 </ng-container> <ng-template #elseBlock1>
   <main class="session">
-    <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
+    <a href="/" class="wordmark home-link" aria-label="Sociallize home"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</a>
     @if (pendingPrivacy() !== null && !accountLoading()) {
       <section class="privacy-card" aria-labelledby="privacy-heading">
         <h1 id="privacy-heading">Before you get started</h1>
+        <p>OpenAI reviews chat messages and recent context for safety, contact information, and relevance to your shared interests. An unresolved scope warning ends the connection after 24 hours.</p>
         <ul>
           <li>Text messages pass through Soci-all-ize and expire after seven days.</li>
           <li>Calls use WebRTC. This prototype does not record calls or analyze their audio or video.</li>

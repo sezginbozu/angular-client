@@ -22,6 +22,15 @@ export interface PlaceArea {
   radiusKm: number;
 }
 
+export interface ConnectionView {
+  id: string;
+  peer: ChatUser;
+  incoming: boolean;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'BLOCKED';
+  conversationId: string | null;
+  topics: string | null;
+  warningUntil: string | null;
+}
 export interface ProfilePlaces {
   areas?: Partial<Record<PlaceCategory, PlaceArea>>;
   current: string | null;
@@ -110,6 +119,18 @@ export class ChatApi {
 
   me() {
     return this.http.get<ChatUser>(this.root + '/me');
+  }
+
+  connections() {
+    return this.http.get<ConnectionView[]>(this.root + '/connections');
+  }
+
+  requestConnection(userId: string) {
+    return this.write<ConnectionView>('POST', '/connections', { userId });
+  }
+
+  decideConnection(id: string, accept: boolean) {
+    return this.write<ConnectionView>('PUT', '/connections/' + encodeURIComponent(id), { accept });
   }
 
   profile() {

@@ -178,3 +178,23 @@ legend { padding: 0 .3rem; font-weight: 650; }
 }
 
 .notification-dismiss { grid-column: 4; }
+
+.chat-requests { display: grid; gap: .75rem; margin-bottom: 1rem; }
+.chat-request, .chat-scope {
+  padding: .7rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: .8rem;
+}
+.chat-request { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
+.chat-scope { font-size: .85rem; overflow-wrap: anywhere; }
+.scope-warning { background: #fff3d9; color: #603a05; border-color: #e4b753; }
+.conversation-panel:has(app-chat-thread) {
+  display: flex;
+  flex-direction: column;
+}
+.conversation-panel > app-chat-thread {
+  flex: 1;
+  min-height: 0;
+}
+.chat-scope { flex: none; }
