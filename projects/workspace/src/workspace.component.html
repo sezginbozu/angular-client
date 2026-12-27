@@ -7,9 +7,9 @@
           <strong>{{ alert.title }}</strong>
           <span>{{ alert.detail }}</span>
         </div>
-        @if (alert.conversationId || alert.icon === 'pi-map-marker') {
+        @if (alert.conversationId || alert.requestId || alert.icon === 'pi-map-marker') {
         <button type="button" class="notification-open" (click)="openAlert(alert)"
-          [attr.aria-label]="'Open ' + alert.title">{{ alert.conversationId ? 'Open' : 'Discover' }}</button>
+          [attr.aria-label]="'Open ' + alert.title">{{ alert.conversationId ? 'Open' : alert.requestId ? 'View request' : 'Discover' }}</button>
         }
         <button type="button" class="notification-dismiss" [attr.aria-label]="'Dismiss ' + alert.title"
           (click)="dismissAlert(alert.id)"><i class="pi pi-times" aria-hidden="true"></i></button>

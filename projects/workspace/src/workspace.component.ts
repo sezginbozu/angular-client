@@ -20,7 +20,7 @@ import { AreaPickerComponent } from './area-picker.component';
 import { AREA_MAP_RENDERER } from './area-map';
 
 type Section = 'messages' | 'discover' | 'live-audio' | 'profile';
-type ChatAlert = { id: number; title: string; detail: string; icon: string; conversationId?: string };
+type ChatAlert = { id: number; title: string; detail: string; icon: string; conversationId?: string; requestId?: string };
 const PAGE = 25;
 const MESSAGE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -360,7 +360,22 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       const items = await firstValueFrom(this.api.connections());
       if (this.stopped || revision !== this.connectionRevision) return;
       const open = this.activeConnection();
+      const previous = new Map(this.connections().map(item => [item.id, item]));
       this.connections.set(items);
+      const incoming = new Set(items.filter(item => item.incoming && item.status === 'PENDING').map(item => item.id));
+      for (const alert of this.alerts()) {
+        if (alert.requestId && !incoming.has(alert.requestId)) this.dismissAlert(alert.id);
+      }
+      for (const item of items) {
+        const before = previous.get(item.id);
+        if (incoming.has(item.id) && (!before?.incoming || before.status !== 'PENDING')) {
+          this.showAlert({ title: 'New chat request', detail: item.peer.displayName + ' wants to start a text chat.',
+            icon: 'pi-user-plus', requestId: item.id });
+        } else if (!item.incoming && before?.status === 'PENDING' && item.status === 'ACCEPTED') {
+          this.showAlert({ title: 'Chat request accepted', detail: item.peer.displayName + ' accepted your request.',
+            icon: 'pi-comment', conversationId: item.conversationId ?? undefined });
+        }
+      }
       if (open && !items.some(item => item.conversationId === open.conversationId && item.status === 'ACCEPTED')) {
         this.closeThread();
         this.error.set('This connection has ended.');
@@ -408,6 +423,11 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.error.set('');
     try {
       const connection = await firstValueFrom(this.api.requestConnection(request.ids[0]));
+      if (connection.status === 'PENDING' && !connection.incoming
+          && !this.connections().some(item => item.id === connection.id && item.status === 'PENDING')) {
+        this.showAlert({ title: 'Chat request sent', detail: 'Waiting for ' + connection.peer.displayName + ' to accept.',
+          icon: 'pi-send' });
+      }
       if (connection.conversationId) {
         const conversation = await firstValueFrom(this.api.conversation(connection.conversationId));
         this.saveSummary(conversation);
