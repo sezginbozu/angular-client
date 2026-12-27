@@ -785,10 +785,15 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.notifiedMessages.add(message.id);
     if (this.notifiedMessages.size > 250) this.notifiedMessages.delete(this.notifiedMessages.values().next().value!);
     if (this.section() === 'messages' && this.threadOpen() && this.selectedId() === message.conversationId) return;
-    const sender = this.inbox().find(item => item.id === message.conversationId)
-      ?.participants.find(user => user.id === message.senderId);
-    this.showAlert({ title: sender?.displayName ?? 'New message', detail: message.text ?? 'Open conversation',
-      icon: 'pi-comment', conversationId: message.conversationId });
+    const conversation = this.inbox().find(item => item.id === message.conversationId);
+    const sender = conversation?.participants.find(user => user.id === message.senderId);
+    const text = message.text ?? 'Open conversation';
+    const group = conversation?.type === 'GROUP';
+    this.showAlert({
+      title: group ? conversation.title ?? 'Group message' : sender?.displayName ?? 'New message',
+      detail: group && sender ? sender.displayName + ': ' + text : text,
+      icon: group ? 'pi-users' : 'pi-comment', conversationId: message.conversationId,
+    });
   }
 
   private async checkPresence(): Promise<void> {
@@ -900,12 +905,26 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.olderBusy.set(false);
   }
 
+  private async notifyGroupAdded(id: string): Promise<void> {
+    try {
+      const conversation = await firstValueFrom(this.api.conversation(id));
+      if (this.stopped || conversation.type !== 'GROUP') return;
+      this.saveSummary(conversation);
+      if (this.section() === 'messages' && this.threadOpen() && this.selectedId() === id) return;
+      if (this.alerts().some(alert => alert.conversationId === id && alert.detail === 'You were added to this group.')) return;
+      this.showAlert({ title: conversation.title ?? 'New group', detail: 'You were added to this group.',
+        icon: 'pi-users', conversationId: id });
+    } catch (error) {
+      if (!this.stopped) this.unauthorized(error);
+    }
+  }
+
   private openSocket(): void {
     if (this.stopped) return;
     const socket = this.api.live(message => {
       this.notifyMessage(message);
       this.acceptMessage(message);
-    });
+    }, id => void this.notifyGroupAdded(id));
     this.socket = socket;
     socket.addEventListener('open', () => {
       if (this.stopped || this.socket !== socket) return;

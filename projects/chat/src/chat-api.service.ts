@@ -266,17 +266,20 @@ export class ChatApi {
     return this.write<void>('POST', this.thread(conversationId) + '/leave');
   }
 
-  live(onMessage: (message: ChatMessage) => void): WebSocket {
+  live(onMessage: (message: ChatMessage) => void, onGroupAdded?: (conversationId: string) => void): WebSocket {
     const url = chatSocketUrl('/ws/chat');
     const socket = new WebSocket(url);
     socket.addEventListener('message', event => {
-      let message: ChatMessage;
+      let message: ChatMessage & { type?: string };
       try {
         message = JSON.parse(event.data);
       } catch {
         return;
       }
-      if (typeof message?.id === 'string' && typeof message.conversationId === 'string') {
+      if (typeof message?.conversationId !== 'string') return;
+      if (message.type === 'group-added') {
+        onGroupAdded?.(message.conversationId);
+      } else if (typeof message.id === 'string') {
         onMessage(message);
       }
     });
