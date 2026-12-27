@@ -1,4 +1,19 @@
 <ng-container *ngIf="profile() as current; else elseBlock1">
+  <aside class="notification-stack" aria-label="Notifications">
+    @for (alert of alerts(); track alert.id) {
+      <article class="notification">
+        <i class="pi" [class]="'pi ' + alert.icon" aria-hidden="true"></i>
+        <div class="notification-copy" role="status">
+          <strong>{{ alert.title }}</strong>
+          <span>{{ alert.detail }}</span>
+        </div>
+        <button type="button" class="notification-open" (click)="openAlert(alert)"
+          [attr.aria-label]="'Open ' + alert.title">{{ alert.conversationId ? 'Open' : 'Discover' }}</button>
+        <button type="button" class="notification-dismiss" [attr.aria-label]="'Dismiss ' + alert.title"
+          (click)="dismissAlert(alert.id)"><i class="pi pi-times" aria-hidden="true"></i></button>
+      </article>
+    }
+  </aside>
   <div class="workspace" [class.mobile-thread]="section() === 'messages' && threadOpen()">
     <header class="topbar">
       <div class="wordmark"><span class="brand-icon pi pi-comments" aria-hidden="true"></span>Soci-all-ize</div>
@@ -103,16 +118,31 @@
       </main>
     } @else {
       <main class="work-page">
-        <h1>Profile</h1>
-        <form class="profile-form" (ngSubmit)="saveProfile()">
+        <form #profileForm="ngForm" class="profile-form" (ngSubmit)="saveProfile()">
           <div class="profile-header">
             <p-avatar class="avatar" [label]="initials(current.user.displayName)" size="large" shape="circle" />
-            <div><strong>{{ current.user.displayName }}</strong><p class="muted">{{ '@' + current.user.username }}</p></div>
+            <div class="profile-identity">
+              <p class="profile-label">Your profile</p>
+              <h1>{{ current.user.displayName }}</h1>
+              <p>{{ '@' + current.user.username }}</p>
+            </div>
           </div>
-          <div class="field">
-            <label for="profile-name">Display name</label>
-            <input pInputText id="profile-name" name="displayName" [(ngModel)]="displayName" maxlength="100" required>
-          </div>
+          <fieldset class="profile-section profile-basics">
+            <legend>Account</legend>
+            <div class="field">
+              <label for="profile-name">Display name</label>
+              <input pInputText id="profile-name" name="displayName" [(ngModel)]="displayName" maxlength="100" required>
+            </div>
+          </fieldset>
+          <fieldset class="profile-section nearby-settings">
+            <legend>Nearby alerts</legend>
+            <div class="field">
+              <label for="nearby-radius">Distance in kilometers</label>
+              <input pInputText id="nearby-radius" name="nearbyRadiusKm" type="number" min="1" max="500" step="1"
+                required [(ngModel)]="nearbyRadiusKm" aria-describedby="nearby-help">
+            </div>
+            <p id="nearby-help" class="muted">Get an alert when someone with shared interests is within this distance. Set your current area using the map or your location, then enable sharing below.</p>
+          </fieldset>
           <fieldset class="profile-section interests-panel">
             <legend>Interests</legend>
             <div class="interest-heading">
@@ -151,28 +181,32 @@
               </ul>
             }
           </fieldset>
-          <fieldset class="profile-section">
+          <fieldset class="profile-section places-panel">
             <legend>Places</legend>
+            <div class="profile-place-grid">
             @for (field of placeFields; track field.key) {
-              <div class="field">
-                <label [for]="'place-' + field.key">{{ field.label }}</label>
-                <div class="place-input">
-                  <input pInputText [id]="'place-' + field.key" [name]="field.key + 'City'"
-                    [ngModel]="places[field.key]" (ngModelChange)="updatePlaceName(field.key, $event)" maxlength="100">
-                  <p-button type="button" label="Pick on map" icon="pi pi-map-marker" [outlined]="true"
-                    [ariaLabel]="'Pick ' + field.label.toLowerCase() + ' on map'" [disabled]="placeBusy() || busy()"
-                    (onClick)="mapField.set(field)" />
+              <div class="profile-place">
+                <div class="field">
+                  <label [for]="'place-' + field.key">{{ field.label }}</label>
+                  <div class="place-input">
+                    <input pInputText [id]="'place-' + field.key" [name]="field.key + 'City'"
+                      [ngModel]="places[field.key]" (ngModelChange)="updatePlaceName(field.key, $event)" maxlength="100">
+                    <p-button type="button" label="Pick on map" icon="pi pi-map-marker" [outlined]="true"
+                      [ariaLabel]="'Pick ' + field.label.toLowerCase() + ' on map'" [disabled]="placeBusy() || busy()"
+                      (onClick)="mapField.set(field)" />
+                  </div>
                 </div>
+                @if (field.key === 'current') {
+                  <p-button type="button" label="Use my location" icon="pi pi-map-marker" [text]="true"
+                    [disabled]="placeBusy() || busy()" (onClick)="useLocation()" />
+                  <p class="muted">This sends your approximate location to BigDataCloud to suggest a city.</p>
+                }
               </div>
-              @if (field.key === 'current') {
-                <p-button type="button" label="Use my location" icon="pi pi-map-marker" [text]="true"
-                  [disabled]="placeBusy() || busy()" (onClick)="useLocation()" />
-                <p class="muted">This sends your approximate location to BigDataCloud to suggest a city.</p>
-              }
             }
-            <label><input type="checkbox" name="sharePlaces" [(ngModel)]="places.share"> Show matching cities in Discover</label>
+            </div>
+            <label class="profile-share"><input type="checkbox" name="sharePlaces" [(ngModel)]="places.share"> Share matching cities and allow nearby alerts</label>
             <div class="field">
-              <label for="place-prompt">Describe places you?ve been or want to go</label>
+              <label for="place-prompt">Describe places you’ve been or want to go</label>
               <textarea id="place-prompt" name="placePrompt" [(ngModel)]="placePrompt" maxlength="1000" rows="3"></textarea>
             </div>
             <p class="muted">Suggest cities sends this text to OpenAI. Review suggestions before saving.</p>
@@ -182,8 +216,8 @@
               <p role="status">{{ placeFeedback() }}</p>
             }
           </fieldset>
-          <div class="action-row">
-            <p-button type="submit" label="Save profile" [loading]="busy()" [disabled]="!displayName.trim() || busy() || placeBusy()" />
+          <div class="action-row profile-actions">
+            <p-button type="submit" label="Save profile" [loading]="busy()" [disabled]="profileForm.invalid || busy() || placeBusy()" />
             <ng-container *ngIf="current.interests.length">
               <p-button label="Discover people" [text]="true" (onClick)="navigate('discover')" />
             </ng-container>

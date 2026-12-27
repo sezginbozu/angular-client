@@ -12,7 +12,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 
-import { ChatApi, ChatConversation, chatError, ChatMessage, Interest, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
+import { ChatApi, ChatConversation, ChatUser, chatError, ChatMessage, Interest, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
 import { DiscoverModule } from '@soci-all-ize/discover';
 import { LiveAudioComponent } from '@soci-all-ize/live-audio';
 import { ThreadModule } from '@soci-all-ize/thread';
@@ -20,6 +20,7 @@ import { AreaPickerComponent } from './area-picker.component';
 import { AREA_MAP_RENDERER } from './area-map';
 
 type Section = 'messages' | 'discover' | 'live-audio' | 'profile';
+type ChatAlert = { id: number; title: string; detail: string; icon: string; conversationId?: string };
 const PAGE = 25;
 const MESSAGE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -123,6 +124,18 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   private socket?: WebSocket;
   private reconnect?: ReturnType<typeof setTimeout>;
   private syncingHistory = false;
+  protected readonly alerts = signal<ChatAlert[]>([]);
+  protected nearbyRadiusKm: number | null = 100;
+  private alertId = 0;
+  private readonly alertTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  private presencePoll?: ReturnType<typeof setInterval>;
+  private nearbyPoll?: ReturnType<typeof setInterval>;
+  private checkingPresence = false;
+  private checkingNearby = false;
+  private readonly contactPresence = new Map<string, boolean>();
+  private nearbyIds = new Set<string>();
+  private readonly notifiedMessages = new Set<string>();
+
   private poll?: ReturnType<typeof setInterval>;
   private reconnectAttempts = 0;
   private stopped = false;
@@ -141,6 +154,9 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     this.generation++;
     clearTimeout(this.reconnect);
     clearInterval(this.poll);
+    clearInterval(this.presencePoll);
+    clearInterval(this.nearbyPoll);
+    this.alertTimers.forEach(timer => clearTimeout(timer));
     this.socket?.close();
   }
 
@@ -163,6 +179,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (this.stopped) return;
       this.profile.set(profile);
       this.displayName = profile.user.displayName;
+      this.nearbyRadiusKm = profile.nearbyRadiusKm ?? 100;
       const places = profile.places;
       this.placeAreas.set(places?.areas ?? {});
       if (places) this.places = {
@@ -177,6 +194,11 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
         if (!document.hidden) void this.refreshInbox();
       }, 20_000);
       await this.refreshInbox();
+      if (this.stopped) return;
+      void this.checkPresence();
+      void this.checkNearby();
+      this.presencePoll ??= setInterval(() => void this.checkPresence(), 5000);
+      this.nearbyPoll ??= setInterval(() => void this.checkNearby(), 60_000);
     } catch (error) {
       if (!this.unauthorized(error)) this.accountError.set(chatError(error, 'Could not load your account. Is the chat server running?'));
     } finally {
@@ -389,7 +411,12 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (typeof suggested !== 'string' || !suggested.trim() || suggested.length > 100) throw new Error('No city found');
       if (!this.stopped && this.section() === 'profile' && this.places.current === original) {
         this.updatePlaceName('current', suggested.trim());
-        this.placeFeedback.set('Review the suggested current city before saving.');
+        this.placeAreas.update(areas => ({ ...areas, current: {
+          lat: Math.round(coords.latitude * 10) / 10,
+          lng: Math.round(coords.longitude * 10) / 10,
+          radiusKm: 20,
+        } }));
+        this.placeFeedback.set('Review the suggested city and approximate area before saving.');
       }
     } catch {
       this.placeFeedback.set('Could not find your city. You can enter it manually.');
@@ -420,12 +447,15 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
 
   protected async saveProfile(): Promise<void> {
     const name = this.displayName.trim();
+    const radius = this.nearbyRadiusKm;
+    if (radius === null || !Number.isInteger(radius) || radius < 1 || radius > 500) return;
     if (!name || this.busy() || this.placeBusy()) return;
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
     try {
-      this.profile.set(await firstValueFrom(this.api.saveProfile(name, this.chosenInterests(), { ...this.places, areas: this.placeAreas() })));
+      this.profile.set(await firstValueFrom(this.api.saveProfile(name, this.chosenInterests(), { ...this.places, areas: this.placeAreas() }, radius)));
+      void this.checkNearby();
       this.notice.set('Profile saved.');
     } catch (error) {
       if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not save your profile.'));
@@ -486,6 +516,104 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     }
   }
 
+  protected dismissAlert(id: number): void {
+    clearTimeout(this.alertTimers.get(id));
+    this.alertTimers.delete(id);
+    this.alerts.update(alerts => alerts.filter(alert => alert.id !== id));
+  }
+
+  protected async openAlert(alert: ChatAlert): Promise<void> {
+    this.dismissAlert(alert.id);
+    if (!alert.conversationId) {
+      this.navigate('discover');
+      return;
+    }
+    try {
+      const conversation = this.inbox().find(item => item.id === alert.conversationId)
+        ?? await firstValueFrom(this.api.conversation(alert.conversationId));
+      if (this.stopped) return;
+      this.saveSummary(conversation);
+      this.navigate('messages');
+      this.select(conversation);
+    } catch (error) {
+      if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not open this conversation.'));
+    }
+  }
+
+  private showAlert(alert: Omit<ChatAlert, 'id'>): void {
+    if (this.stopped) return;
+    const id = ++this.alertId;
+    const oldest = this.alerts()[0];
+    if (this.alerts().length >= 3) this.dismissAlert(oldest.id);
+    this.alerts.update(alerts => [...alerts, { ...alert, id }]);
+    this.alertTimers.set(id, setTimeout(() => this.dismissAlert(id), 9000));
+  }
+
+  private notifyMessage(message: ChatMessage): void {
+    if (message.senderId === this.profile()?.user.id || message.editedAt || message.deletedAt
+        || this.notifiedMessages.has(message.id)) return;
+    this.notifiedMessages.add(message.id);
+    if (this.notifiedMessages.size > 250) this.notifiedMessages.delete(this.notifiedMessages.values().next().value!);
+    if (this.section() === 'messages' && this.threadOpen() && !document.hidden
+        && this.selectedId() === message.conversationId) return;
+    const sender = this.inbox().find(item => item.id === message.conversationId)
+      ?.participants.find(user => user.id === message.senderId);
+    this.showAlert({ title: sender?.displayName ?? 'New message', detail: message.text ?? 'Open conversation',
+      icon: 'pi-comment', conversationId: message.conversationId });
+  }
+
+  private async checkPresence(): Promise<void> {
+    if (this.stopped || document.hidden || this.checkingPresence || this.connection() !== 'Live') return;
+    this.checkingPresence = true;
+    try {
+      const statuses = await firstValueFrom(this.api.contactPresence());
+      if (this.stopped || this.connection() !== 'Live') return;
+      const current = new Set<string>();
+      for (const { user, conversationId, online } of statuses) {
+        if (current.has(user.id)) continue;
+        current.add(user.id);
+        const previous = this.contactPresence.get(user.id);
+        this.contactPresence.set(user.id, online);
+        if (previous !== undefined && previous !== online) {
+          this.showAlert({ title: user.displayName, detail: online ? 'Is online' : 'Went offline',
+            icon: online ? 'pi-circle-fill' : 'pi-circle', conversationId });
+        }
+      }
+      for (const id of this.contactPresence.keys()) {
+        if (!current.has(id)) this.contactPresence.delete(id);
+      }
+    } catch {
+      // A failed request leaves the previous presence snapshot intact.
+    } finally {
+      this.checkingPresence = false;
+    }
+  }
+
+  private async checkNearby(): Promise<void> {
+    if (this.stopped || document.hidden || this.checkingNearby) return;
+    const places = this.profile()?.places;
+    if (!places?.share || !places.areas?.current) {
+      this.nearbyIds.clear();
+      return;
+    }
+    this.checkingNearby = true;
+    try {
+      const matches = await firstValueFrom(this.api.nearby());
+      if (this.stopped || this.profile()?.places !== places) return;
+      const newMatches = matches.filter(user => !this.nearbyIds.has(user.id));
+      this.nearbyIds = new Set(matches.map(user => user.id));
+      const first = newMatches[0];
+      if (first) {
+        this.showAlert({ title: newMatches.length === 1 ? first.displayName + ' is nearby' : newMatches.length + ' nearby matches',
+          detail: 'Shared interests within ' + (this.profile()?.nearbyRadiusKm ?? 100) + ' km', icon: 'pi-map-marker' });
+      }
+    } catch {
+      // Keep the last successful snapshot so a temporary network failure cannot repeat alerts.
+    } finally {
+      this.checkingNearby = false;
+    }
+  }
+
   protected acceptMessage(message: ChatMessage): void {
     if (this.stopped) return;
     if (this.selectedId() === message.conversationId) {
@@ -542,7 +670,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
 
   private openSocket(): void {
     if (this.stopped) return;
-    const socket = this.api.live(message => this.acceptMessage(message));
+    const socket = this.api.live(message => {
+      this.notifyMessage(message);
+      this.acceptMessage(message);
+    });
     this.socket = socket;
     socket.addEventListener('open', () => {
       if (this.stopped || this.socket !== socket) return;

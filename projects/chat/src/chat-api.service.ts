@@ -35,6 +35,7 @@ export interface Profile {
   user: ChatUser;
   interests: Interest[];
   places?: ProfilePlaces;
+  nearbyRadiusKm?: number;
 }
 export interface PrivacyStatus {
   version: number;
@@ -123,8 +124,12 @@ export class ChatApi {
     return this.write<void>('PUT', '/privacy', { version });
   }
 
-  saveProfile(displayName: string, interestIds: string[], places: ProfilePlaces) {
-    return this.write<Profile>('PUT', '/profile', { displayName, interestIds, places });
+  saveProfile(displayName: string, interestIds: string[], places: ProfilePlaces, nearbyRadiusKm?: number) {
+    return this.write<Profile>('PUT', '/profile', { displayName, interestIds, places, nearbyRadiusKm });
+  }
+
+  nearby() {
+    return this.http.get<ChatUser[]>(this.root + '/profile/nearby');
   }
 
   suggestPlaces(text: string) {
@@ -149,6 +154,10 @@ export class ChatApi {
 
   conversation(id: string) {
     return this.http.get<ChatConversation>(this.root + this.thread(id));
+  }
+
+  contactPresence() {
+    return this.http.get<{ conversationId: string; user: ChatUser; online: boolean }[]>(this.root + '/presence');
   }
 
   presence(conversationId: string, userId: string) {
