@@ -1,5 +1,8 @@
 name: Android release
 on:
+  push:
+    branches: [master]
+    paths: [package.json]
   release:
     types: [published]
   workflow_dispatch:
@@ -28,6 +31,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Set version for a master release
+        if: github.event_name == 'push'
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          echo "APK_VERSION_NAME=v$version" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -38,7 +47,7 @@ jobs:
       - run: npm ci
       - run: npm run android:sync
       - name: Build and verify signed APK
-        if: github.event_name == 'release' || inputs.release_tag != ''
+        if: github.event_name == 'release' || inputs.release_tag != '' || github.event_name == 'push'
         env:
           APK_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           APK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -64,6 +73,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$RELEASE_TAG" Soci-all-ize.apk Soci-all-ize.apk.sha256
+      - name: Publish the signed APK
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$APK_VERSION_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $APK_VERSION_NAME already exists."
+            exit 0
+          fi
+          gh release create "$APK_VERSION_NAME" Soci-all-ize.apk Soci-all-ize.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Soci-all-ize Android $APK_VERSION_NAME" --generate-notes
       - name: Build a debug APK for manual testing
         if: github.event_name == 'workflow_dispatch' && inputs.release_tag == ''
         run: |
