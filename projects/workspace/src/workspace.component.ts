@@ -363,7 +363,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       this.connections.set(items);
       if (open && items.some(item => item.id === open.id && item.status === 'BLOCKED')) {
         this.closeThread();
-        this.error.set('This connection is unavailable.');
+        this.error.set('This chat ended because the scope warning expired. The connection cannot be reopened.');
         void this.refreshInbox();
       }
     } catch (error) {
