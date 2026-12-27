@@ -13,6 +13,7 @@
 }
 
 .thread-header {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -193,3 +194,15 @@ textarea:focus-visible { background: white; }
   .bubble { padding-inline: .72rem; }
   .compose { padding-bottom: max(.65rem, var(--safe-bottom)); }
 }
+
+.emoji-dialog {
+  width: min(24rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  padding: .25rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: var(--surface);
+}
+.emoji-dialog::backdrop { background: #24194a35; }
+.emoji-dialog-header { display: flex; justify-content: end; }
+.emoji-dialog { --num-columns: 8; --emoji-size: 1.35rem; }

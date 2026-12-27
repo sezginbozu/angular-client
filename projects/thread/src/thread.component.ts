@@ -4,7 +4,6 @@ import { Component, computed, effect, ElementRef, inject, input, output, signal,
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
 import { ButtonModule } from 'primeng/button';
-import { DialogModule } from 'primeng/dialog';
 import { ConfirmationService, MenuItem } from 'primeng/api';
 import { Menu, MenuModule } from 'primeng/menu';
 import { TextareaModule } from 'primeng/textarea';
@@ -14,7 +13,7 @@ import { MessageSearchComponent } from './message-search.component';
 
 @Component({
   selector: 'app-chat-thread',
-  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, DialogModule, MenuModule, TextareaModule, MessageSearchComponent],
+  imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, MenuModule, TextareaModule, MessageSearchComponent],
   templateUrl: './thread.component.html',
   styleUrl: './thread.component.css',
 })
@@ -46,10 +45,11 @@ export class ThreadComponent {
   protected readonly context = signal<{ kind: 'reply' | 'edit'; message: ChatMessage } | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly searchVisible = signal(false);
   protected readonly messageActions = signal<MenuItem[]>([]);
   private readonly transcript = viewChild<ElementRef<HTMLElement>>('transcript');
   private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
+  private readonly emojiDialog = viewChild.required<ElementRef<HTMLDialogElement>>('emojiDialog');
+  private emojiPicker?: Promise<void>;
   private retry?: { text: string; replyTo?: string; id: string };
   private pinned = true;
   private oldFirstId?: string;
@@ -106,7 +106,6 @@ export class ThreadComponent {
   }
 
   protected showMessage(id: string): void {
-    this.searchVisible.set(false);
     requestAnimationFrame(() => {
       const message = this.transcript()?.nativeElement.querySelector<HTMLElement>('#message-' + CSS.escape(id));
       message?.scrollIntoView({ block: 'center' });
@@ -170,6 +169,45 @@ export class ThreadComponent {
     } catch (error) {
       this.error.set(chatError(error, 'Could not delete this message.'));
     }
+  }
+
+  protected async openEmojiPicker(): Promise<void> {
+    const dialog = this.emojiDialog().nativeElement;
+    if (dialog.open) return;
+    dialog.showModal();
+
+    try {
+      this.emojiPicker ??= import('emoji-picker-element').then(({ Picker }) => {
+        const dataSource = new URL('assets/emoji/data.json', document.baseURI).href;
+        const picker = new Picker({ dataSource });
+        picker.addEventListener('emoji-click', event => {
+          const emoji = event.detail.unicode;
+          if (emoji) this.insertEmoji(emoji);
+        });
+        dialog.append(picker);
+      });
+      await this.emojiPicker;
+    } catch {
+      this.emojiPicker = undefined;
+      dialog.close();
+      this.error.set('Could not open the emoji picker. Try again.');
+    }
+  }
+
+  private insertEmoji(emoji: string): void {
+    const textarea = this.composer()?.nativeElement;
+    if (!textarea || this.busy()) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const draft = this.draft();
+    if (draft.length - (end - start) + emoji.length > textarea.maxLength) return;
+
+    this.draft.set(draft.slice(0, start) + emoji + draft.slice(end));
+    this.emojiDialog().nativeElement.close();
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
   }
 
   protected keydown(event: KeyboardEvent): void {

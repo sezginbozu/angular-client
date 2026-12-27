@@ -14,6 +14,9 @@
             "browser": "src/main.ts",
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
+            "assets": [
+              { "glob": "data.json", "input": "node_modules/emoji-picker-element-data/en/emojibase", "output": "assets/emoji" }
+            ],
             "styles": ["node_modules/primeicons/primeicons.css", "src/styles.css"]
           },
           "configurations": {

@@ -16,19 +16,12 @@
       </span>
     </ng-container></ng-template>
   </div>
-  <p-button icon="pi pi-search" ariaLabel="Search this conversation" [text]="true" [rounded]="true"
-    (onClick)="searchVisible.set(true)" />
+  <app-message-search [conversation]="conversation()" [ownId]="ownId()"
+    [loadedIds]="messageById()" (jump)="showMessage($event)" />
   <ng-container *ngIf="conversation().type === 'GROUP'">
     <p-button icon="pi pi-users" ariaLabel="Group members and settings" [text]="true" [rounded]="true" (onClick)="showGroup.emit()" />
   </ng-container>
 </header>
-<p-dialog header="Search messages" [visible]="searchVisible()" (visibleChange)="searchVisible.set($event)"
-  [modal]="true" [draggable]="false" [resizable]="false" [style]="{ width: 'min(38rem, 96vw)' }">
-  @if (searchVisible()) {
-    <app-message-search [conversation]="conversation()" [ownId]="ownId()" [loadedIds]="messageById()"
-      (jump)="showMessage($event)" />
-  }
-</p-dialog>
 <p-menu #messageMenu [model]="messageActions()" [popup]="true" appendTo="body" ariaLabel="Message actions" />
 <div #transcript class="transcript" role="log" aria-label="Conversation messages" (scroll)="updateScroll($event)" tabindex="0">
   <ng-container *ngIf="loading()">
@@ -91,7 +84,14 @@
       <p-button icon="pi pi-times" ariaLabel="Cancel reply or edit" [text]="true" [rounded]="true" (onClick)="cancelContext()" />
     </div>
   </ng-container>
+  <dialog #emojiDialog class="emoji-dialog" aria-label="Choose an emoji">
+    <div class="emoji-dialog-header">
+      <p-button icon="pi pi-times" ariaLabel="Close emoji picker" [text]="true" (onClick)="emojiDialog.close()" />
+    </div>
+  </dialog>
   <form (ngSubmit)="submit()">
+    <p-button icon="pi pi-face-smile" ariaLabel="Choose an emoji" [text]="true" [rounded]="true"
+      [disabled]="busy()" (onClick)="openEmojiPicker()" />
     <label class="visually-hidden" for="chat-composer">Message</label>
     <textarea #composer pTextarea id="chat-composer" name="message" rows="1" maxlength="4096" placeholder="Write a message"
       [autoResize]="true"

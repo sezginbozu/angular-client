@@ -9,9 +9,11 @@
   "dependencies": {
     "@angular/common": "21.2.27",
     "@angular/core": "21.2.27",
-    "rxjs": "7.8.2",
     "@angular/forms": "21.2.27",
+    "@soci-all-ize/chat": "0.1.0",
+    "emoji-picker-element": "^1.30.2",
+    "emoji-picker-element-data": "^1.9.0",
     "primeng": "21.1.10",
-    "@soci-all-ize/chat": "0.1.0"
+    "rxjs": "7.8.2"
   }
 }

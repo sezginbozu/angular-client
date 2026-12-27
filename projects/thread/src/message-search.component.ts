@@ -1,5 +1,5 @@
-import { DatePipe } from '@angular/common';
-import { Component, inject, input, OnDestroy, output, signal } from '@angular/core';
+import { DatePipe, NgIf } from '@angular/common';
+import { Component, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
@@ -8,14 +8,16 @@ import { ChatApi, ChatConversation, ChatMessage, chatError } from '@soci-all-ize
 
 @Component({
   selector: 'app-message-search',
-  imports: [DatePipe, FormsModule, ButtonModule, InputTextModule],
+  imports: [DatePipe, NgIf, FormsModule, ButtonModule, InputTextModule],
   template: `
-    <form class="action-row" (ngSubmit)="search()">
+    <form class="action-row" (ngSubmit)="search()" (keydown.escape)="close()">
       <label class="visually-hidden" for="message-search">Find text in this conversation</label>
       <input pInputText id="message-search" type="search" name="query" [(ngModel)]="query"
-        placeholder="Find text in this conversation" maxlength="100">
-      <p-button type="submit" label="Search" icon="pi pi-search" [disabled]="!query.trim()" />
+        placeholder="Find messages" maxlength="100" (search)="!query.trim() && close()">
+      <p-button type="submit" ariaLabel="Find messages" icon="pi pi-search" [text]="true" [disabled]="!query.trim()" />
     </form>
+    <section class="results" *ngIf="searched()" aria-label="Message search results" (keydown.escape)="close()">
+    <p-button ariaLabel="Close search results" icon="pi pi-times" [text]="true" (onClick)="close()" />
     @if (error()) {
       <p class="feedback" role="alert">{{ error() }}</p>
     }
@@ -33,7 +35,7 @@ import { ChatApi, ChatConversation, ChatMessage, chatError } from '@soci-all-ize
             </header>
             <p>{{ message.text }}</p>
             @if (loadedIds().has(message.id)) {
-              <p-button label="Show in chat" size="small" [text]="true" (onClick)="jump.emit(message.id)" />
+              <p-button label="Show in chat" size="small" [text]="true" (onClick)="select(message.id)" />
             }
           </li>
         }
@@ -42,9 +44,15 @@ import { ChatApi, ChatConversation, ChatMessage, chatError } from '@soci-all-ize
     @if (nextBefore()) {
       <p-button label="More results" [text]="true" [loading]="loading()" (onClick)="search(true)" />
     }
+    </section>
   `,
   styles: [`
-    :host { display: grid; gap: .75rem; }
+    :host { display: block; flex: 0 1 14rem; min-width: 0; }
+    .results { position: absolute; z-index: 2; inset-inline-end: .75rem; inset-block-start: calc(100% - 1px);
+      width: min(28rem, calc(100% - 1.5rem)); max-height: min(22rem, 55dvh); overflow: auto;
+      padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface);
+      box-shadow: 0 .5rem 1.5rem #24194a1a; }
+    form { display: flex; flex-wrap: nowrap; gap: .15rem; }
     form input { flex: 1 1 12rem; min-width: 0; }
     ul { display: grid; gap: .55rem; padding: 0; margin: 0; list-style: none; }
     li { display: grid; gap: .35rem; padding: .75rem; background: var(--wash); border: 1px solid var(--line); border-radius: .75rem; }
@@ -67,6 +75,27 @@ export class MessageSearchComponent implements OnDestroy {
   protected readonly error = signal('');
   private readonly cancel = new Subject<void>();
   private term = '';
+
+  constructor() {
+    effect(() => {
+      this.conversation().id;
+      this.query = '';
+      this.close();
+    });
+  }
+
+  protected close(): void {
+    this.cancel.next();
+    this.searched.set(false);
+    this.loading.set(false);
+    this.results.set([]);
+    this.nextBefore.set(null);
+  }
+
+  protected select(id: string): void {
+    this.close();
+    this.jump.emit(id);
+  }
 
   ngOnDestroy(): void {
     this.cancel.next();
