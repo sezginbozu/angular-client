@@ -668,6 +668,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
         || this.notifiedMessages.has(message.id)) return;
     this.notifiedMessages.add(message.id);
     if (this.notifiedMessages.size > 250) this.notifiedMessages.delete(this.notifiedMessages.values().next().value!);
+    if (this.section() === 'messages' && this.threadOpen() && this.selectedId() === message.conversationId) return;
     const sender = this.inbox().find(item => item.id === message.conversationId)
       ?.participants.find(user => user.id === message.senderId);
     this.showAlert({ title: sender?.displayName ?? 'New message', detail: message.text ?? 'Open conversation',
