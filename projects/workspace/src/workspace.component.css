@@ -176,3 +176,5 @@ legend { padding: 0 .3rem; font-weight: 650; }
   .profile-form .place-input { flex-wrap: wrap; }
   .profile-form .place-input input { width: 100%; }
 }
+
+.notification-dismiss { grid-column: 4; }

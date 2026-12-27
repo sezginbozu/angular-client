@@ -125,6 +125,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   private reconnect?: ReturnType<typeof setTimeout>;
   private syncingHistory = false;
   protected readonly alerts = signal<ChatAlert[]>([]);
+  protected readonly presenceAlertError = signal('');
+  protected readonly nearbyAlertError = signal('');
   protected nearbyRadiusKm: number | null = 100;
   private alertId = 0;
   private readonly alertTimers = new Map<number, ReturnType<typeof setTimeout>>();
@@ -164,6 +166,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected visibleAgain(): void {
     this.pruneExpiredMessages();
     this.markRead();
+    if (!document.hidden && this.profile()) {
+      void this.checkPresence();
+      void this.checkNearby();
+    }
   }
 
   protected async initialize(): Promise<void> {
@@ -516,6 +522,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     }
   }
 
+  protected testAlert(): void {
+    this.showAlert({ title: 'Test notification', detail: 'In-app notifications are visible.', icon: 'pi-bell' });
+  }
+
   protected dismissAlert(id: number): void {
     clearTimeout(this.alertTimers.get(id));
     this.alertTimers.delete(id);
@@ -554,8 +564,6 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
         || this.notifiedMessages.has(message.id)) return;
     this.notifiedMessages.add(message.id);
     if (this.notifiedMessages.size > 250) this.notifiedMessages.delete(this.notifiedMessages.values().next().value!);
-    if (this.section() === 'messages' && this.threadOpen() && !document.hidden
-        && this.selectedId() === message.conversationId) return;
     const sender = this.inbox().find(item => item.id === message.conversationId)
       ?.participants.find(user => user.id === message.senderId);
     this.showAlert({ title: sender?.displayName ?? 'New message', detail: message.text ?? 'Open conversation',
@@ -568,6 +576,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     try {
       const statuses = await firstValueFrom(this.api.contactPresence());
       if (this.stopped || this.connection() !== 'Live') return;
+      this.presenceAlertError.set('');
       const current = new Set<string>();
       for (const { user, conversationId, online } of statuses) {
         if (current.has(user.id)) continue;
@@ -583,7 +592,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
         if (!current.has(id)) this.contactPresence.delete(id);
       }
     } catch {
-      // A failed request leaves the previous presence snapshot intact.
+      if (!this.stopped) this.presenceAlertError.set('Contact alerts are unavailable. Check the connection to the chat server.');
     } finally {
       this.checkingPresence = false;
     }
@@ -594,12 +603,14 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     const places = this.profile()?.places;
     if (!places?.share || !places.areas?.current) {
       this.nearbyIds.clear();
+      this.nearbyAlertError.set('');
       return;
     }
     this.checkingNearby = true;
     try {
       const matches = await firstValueFrom(this.api.nearby());
       if (this.stopped || this.profile()?.places !== places) return;
+      this.nearbyAlertError.set('');
       const newMatches = matches.filter(user => !this.nearbyIds.has(user.id));
       this.nearbyIds = new Set(matches.map(user => user.id));
       const first = newMatches[0];
@@ -608,7 +619,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
           detail: 'Shared interests within ' + (this.profile()?.nearbyRadiusKm ?? 100) + ' km', icon: 'pi-map-marker' });
       }
     } catch {
-      // Keep the last successful snapshot so a temporary network failure cannot repeat alerts.
+      if (!this.stopped) this.nearbyAlertError.set('Nearby alerts are unavailable. Check the connection to the chat server.');
     } finally {
       this.checkingNearby = false;
     }
@@ -680,6 +691,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       const reconnecting = this.reconnectAttempts > 0;
       this.reconnectAttempts = 0;
       this.connection.set('Live');
+      void this.checkPresence();
       if (reconnecting) {
         void this.refreshInbox();
         void this.recoverHistory();
