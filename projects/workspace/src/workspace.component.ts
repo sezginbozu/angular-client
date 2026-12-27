@@ -122,6 +122,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected groupTitle = '';
   private socket?: WebSocket;
   private reconnect?: ReturnType<typeof setTimeout>;
+  private syncingHistory = false;
   private poll?: ReturnType<typeof setInterval>;
   private reconnectAttempts = 0;
   private stopped = false;
@@ -560,6 +561,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       this.reconnect = setTimeout(() => {
         if (!this.stopped) {
           void this.refreshInbox();
+          void this.recoverHistory();
           this.openSocket();
         }
       }, delay + Math.random() * 250);
@@ -569,7 +571,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   private async recoverHistory(): Promise<void> {
     const id = this.selectedId();
     const generation = this.generation;
-    if (!id) return;
+    if (!id || this.syncingHistory) return;
+    this.syncingHistory = true;
     // Re-read the loaded portion as well as new messages to recover edits and deletions made offline.
     const oldest = this.messages()[0];
     let before: string | undefined;
@@ -589,6 +592,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (generation === this.generation && !this.unauthorized(error)) {
         this.historyError.set(chatError(error, 'Could not sync missed messages.'));
       }
+    } finally {
+      this.syncingHistory = false;
     }
   }
 
