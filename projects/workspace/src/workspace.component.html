@@ -90,11 +90,8 @@
           <ng-container *ngIf="active() as selected; else elseBlock5">
             <ng-container *ngFor="let conversation of [selected]; trackBy: trackById">
               @if (activeConnection(); as connection) {
-                <aside class="chat-scope" [class.scope-warning]="connection.warningUntil" role="status">
+                <aside class="chat-scope" role="status">
                   <strong>Shared interests</strong> {{ connection.topics }}
-                  @if (connection.warningUntil) {
-                    <p>Return to these interests by {{ connection.warningUntil | date:'medium' }} or this connection will end permanently.</p>
-                  }
                 </aside>
               }
               <app-chat-thread [conversation]="conversation" [ownId]="current.user.id" [messages]="messages()"
@@ -317,7 +314,6 @@
     @if (pendingPrivacy() !== null && !accountLoading()) {
       <section class="privacy-card" aria-labelledby="privacy-heading">
         <h1 id="privacy-heading">Before you get started</h1>
-        <p>OpenAI reviews chat messages and recent context for safety, contact information, and relevance to your shared interests. An unresolved scope warning ends the connection after 24 hours.</p>
         <ul>
           <li>Text messages pass through Soci-all-ize and expire after seven days.</li>
           <li>Calls use WebRTC. This prototype does not record calls or analyze their audio or video.</li>
