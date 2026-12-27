@@ -60,6 +60,16 @@ export interface MatchPage {
   matches: Match[];
   nextOffset: number | null;
 }
+export interface InterestGroup {
+  id: string;
+  title: string;
+  interests: Interest[];
+  member: boolean;
+}
+export interface GroupPage {
+  groups: InterestGroup[];
+  more: boolean;
+}
 export interface ChatConversation {
   id: string;
   type: 'DIRECT' | 'GROUP';
@@ -67,6 +77,7 @@ export interface ChatConversation {
   participants: ChatUser[];
   myRole: 'OWNER' | 'ADMIN' | 'MEMBER';
   managerIds: string[];
+  interests?: Interest[];
   lastMessage: ChatMessage | null;
   unread: boolean;
 }
@@ -197,6 +208,22 @@ export class ChatApi {
 
   create(type: ChatConversation['type'], participantIds: string[], title?: string) {
     return this.write<ChatConversation>('POST', '/conversations', { type, participantIds, title });
+  }
+
+  groups(search: string, page: number) {
+    return this.http.get<GroupPage>(this.root + '/groups', { params: { search, page } });
+  }
+
+  createGroup(title: string, interestIds: string[], sourceConversationId: string | null) {
+    return this.write<ChatConversation>('POST', '/groups', { title, interestIds, sourceConversationId });
+  }
+
+  joinGroup(id: string) {
+    return this.write<ChatConversation>('POST', '/groups/' + encodeURIComponent(id) + '/join');
+  }
+
+  groupCandidates(id: string, search: string) {
+    return this.http.get<ChatUser[]>(this.root + '/groups/' + encodeURIComponent(id) + '/candidates', { params: { search } });
   }
 
   history(conversationId: string, before?: string, limit = 50, search?: string) {

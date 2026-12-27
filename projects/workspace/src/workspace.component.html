@@ -100,6 +100,8 @@
                       <summary aria-label="Connection options"><i class="pi pi-ellipsis-h" aria-hidden="true"></i></summary>
                       <div class="connection-menu-actions">
                         <button type="button" [disabled]="busy()"
+                          (click)="connectionMenu.open = false; startGroup(conversation.id)">Create group</button>
+                        <button type="button" [disabled]="busy()"
                           (click)="connectionMenu.open = false; confirmEndConnection(conversation.id, false)">Remove connection</button>
                         <button type="button" [disabled]="busy()"
                           (click)="connectionMenu.open = false; confirmEndConnection(conversation.id, true)">Block connection</button>
@@ -128,7 +130,47 @@
       </main>
     </ng-container> <ng-template #elseBlock2><ng-container *ngIf="section() === 'discover'; else elseBlock3">
       <main class="work-page">
-        <h1>Discover people</h1>
+        <h1>Discover</h1>
+        <div class="action-row discover-tabs" role="group" aria-label="Discover views">
+          <button pButton type="button" [outlined]="discoverTab() !== 'people'"
+            [attr.aria-pressed]="discoverTab() === 'people'" (click)="showDiscoverTab('people')">People</button>
+          <button pButton type="button" [outlined]="discoverTab() !== 'groups'"
+            [attr.aria-pressed]="discoverTab() === 'groups'" (click)="showDiscoverTab('groups')">Groups</button>
+        </div>
+        @if (discoverTab() === 'groups') {
+          <div class="group-browser">
+            <form class="action-row" (ngSubmit)="loadGroups()">
+              <input pInputText name="groupQuery" [(ngModel)]="groupQuery" maxlength="120"
+                placeholder="Search groups" aria-label="Search groups">
+              <p-button type="submit" label="Search" [loading]="groupsLoading()" />
+              <p-button type="button" label="Create group" icon="pi pi-plus"
+                [disabled]="!current.interests.length" (onClick)="startGroup()" />
+            </form>
+            @if (groupsError()) { <p class="feedback" role="alert">{{ groupsError() }}</p> }
+            @if (!current.interests.length) {
+              <p>Choose an interest in your profile to find or create groups.</p>
+            } @else if (!groupsLoading() && !discoveredGroups().length && !groupsError()) {
+              <p>No groups match your interests and search.</p>
+            }
+            @for (group of discoveredGroups(); track group.id) {
+              <article class="group-result">
+                <div>
+                  <h2>{{ group.title }}</h2>
+                  <div class="group-tags">
+                    @for (interest of group.interests; track interest.id) {
+                      <span class="interest-chip">{{ interest.name }}</span>
+                    }
+                  </div>
+                </div>
+                <p-button [label]="group.member ? 'Open chat' : 'Join group'" size="small"
+                  [disabled]="busy()" (onClick)="openDiscoveredGroup(group)" />
+              </article>
+            }
+            @if (moreGroups()) {
+              <p-button label="More groups" [text]="true" [loading]="groupsLoading()" (onClick)="loadGroups(true)" />
+            }
+          </div>
+        } @else {
         @if (pendingRequests().length) {
           <section class="chat-requests" aria-labelledby="request-heading">
             <h2 id="request-heading">Chat requests</h2>
@@ -148,6 +190,7 @@
         }
         <app-discover [hasInterests]="current.interests.length > 0" [busy]="busy()" [connections]="connections()"
           (startChat)="startChat($event)" (openProfile)="navigate('profile')" />
+        }
       </main>
     </ng-container> <ng-template #elseBlock3>
     @if (section() === 'live-audio') {
@@ -283,6 +326,32 @@
     }
   </p-dialog>
 
+  <p-dialog header="Create group" [modal]="true" [draggable]="false" [visible]="groupFormOpen()"
+    (visibleChange)="groupFormOpen.set($event)" [style]="{ width: 'min(36rem, 94vw)' }">
+    <form class="group-browser" (ngSubmit)="createInterestGroup()">
+      @if (groupFormSource()) {
+        <p>Both people will join the new group if their interests match. Your private chat history stays private.</p>
+      }
+      @if (groupFormError()) { <p class="feedback" role="alert">{{ groupFormError() }}</p> }
+      <div class="field">
+        <label for="new-group-name">Group name</label>
+        <input pInputText id="new-group-name" name="newGroupName" [(ngModel)]="groupFormName" maxlength="120" required>
+      </div>
+      <fieldset class="group-picks">
+        <legend>Choose up to 3 interests</legend>
+        @for (interest of current.interests; track interest.id) {
+          <label class="interest-chip">
+            <input type="checkbox" [checked]="groupFormInterests().includes(interest.id)"
+              [disabled]="groupFormInterests().length === 3 && !groupFormInterests().includes(interest.id)"
+              (change)="toggleGroupInterest(interest.id, $any($event.target).checked)">
+            <span>{{ interest.name }}</span>
+          </label>
+        }
+      </fieldset>
+      <p-button type="submit" label="Create group" [loading]="busy()"
+        [disabled]="!groupFormName.trim() || !groupFormInterests().length" />
+    </form>
+  </p-dialog>
   <p-dialog header="Group details" closeAriaLabel="Close group details" [modal]="true" [draggable]="false" [visible]="groupVisible()"
     (visibleChange)="groupVisible.set($event)" [style]="{ width: 'min(36rem, 94vw)' }">
     <ng-container *ngIf="active() as group">
@@ -298,6 +367,11 @@
         </ng-container> <ng-template #elseBlock6>
           <h2>{{ title(group) }}</h2>
         </ng-template>
+        <div class="group-tags">
+          @for (interest of group.interests ?? []; track interest.id) {
+            <span class="interest-chip">{{ interest.name }}</span>
+          }
+        </div>
         <h3>Members</h3>
         <ul class="members">
           <ng-container *ngFor="let member of group.participants; trackBy: trackById">
@@ -313,14 +387,28 @@
         <div class="action-row">
           <ng-container *ngIf="canManage()">
             <p-button [label]="inviteVisible() ? 'Hide people' : 'Add member'" [ariaLabel]="inviteVisible() ? 'Hide people' : 'Add member'" icon="pi pi-user-plus" [text]="true"
-              (onClick)="inviteVisible.set(!inviteVisible())" />
+              (onClick)="inviteVisible.set(!inviteVisible()); inviteVisible() && loadGroupCandidates()" />
           </ng-container>
           <p-button label="Leave group" severity="danger" [text]="true" [disabled]="busy()" (onClick)="confirmLeave()" />
         </div>
-        <ng-container *ngIf="inviteVisible()">
-          <app-discover [hasInterests]="current.interests.length > 0" [inviting]="true" [busy]="busy()" [excludedIds]="memberIds()"
-            (startChat)="invite($event.ids[0])" (openProfile)="groupVisible.set(false); navigate('profile')" />
-        </ng-container>
+        @if (inviteVisible()) {
+          <form class="action-row" (ngSubmit)="loadGroupCandidates()">
+            <input pInputText name="candidateQuery" [(ngModel)]="candidateQuery" maxlength="100"
+              placeholder="Search eligible people" aria-label="Search eligible people">
+            <p-button type="submit" label="Search" [loading]="candidatesLoading()" />
+          </form>
+          <ul class="members">
+            @for (person of groupCandidates(); track person.id) {
+              @if (!memberIds().includes(person.id)) {
+                <li><span>{{ person.displayName }} <small>@{{ person.username }}</small></span>
+                  <p-button label="Add" size="small" [disabled]="busy()" (onClick)="invite(person.id)" />
+                </li>
+              }
+            } @empty {
+              @if (!candidatesLoading()) { <li>No eligible people found.</li> }
+            }
+          </ul>
+        }
       </div>
     </ng-container>
   </p-dialog>

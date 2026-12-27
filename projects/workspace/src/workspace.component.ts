@@ -12,7 +12,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 
-import { ChatApi, ChatConversation, ConnectionView, ChatUser, chatError, ChatMessage, Interest, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
+import { ChatApi, ChatConversation, ConnectionView, ChatUser, chatError, ChatMessage, Interest, InterestGroup, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
 import { DiscoverModule } from '@soci-all-ize/discover';
 import { LiveAudioComponent } from '@soci-all-ize/live-audio';
 import { ThreadModule } from '@soci-all-ize/thread';
@@ -102,6 +102,24 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected readonly selectedInterestDetails = computed(() => this.interests()
     .filter(interest => this.chosenInterests().includes(interest.id)));
   protected readonly interestCarouselBreakpoints = [{ breakpoint: '560px', numVisible: 1, numScroll: 1 }];
+  protected readonly discoverTab = signal<'people' | 'groups'>('people');
+  protected readonly discoveredGroups = signal<InterestGroup[]>([]);
+  protected readonly moreGroups = signal(false);
+  protected readonly groupsLoading = signal(false);
+  protected readonly groupsError = signal('');
+  protected groupQuery = '';
+  private groupPage = 0;
+  private groupSearch = '';
+  private groupRevision = 0;
+  protected readonly groupFormOpen = signal(false);
+  protected readonly groupFormError = signal('');
+  protected readonly groupFormSource = signal<string | null>(null);
+  protected readonly groupFormInterests = signal<string[]>([]);
+  protected groupFormName = '';
+  protected candidateQuery = '';
+  protected readonly groupCandidates = signal<ChatUser[]>([]);
+  protected readonly candidatesLoading = signal(false);
+  private candidateRevision = 0;
   protected readonly groupVisible = signal(false);
   protected readonly inviteVisible = signal(false);
   protected readonly groupError = signal('');
@@ -254,7 +272,10 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (this.interests().length === 0) void this.loadInterests();
     }
     if (section === 'messages') this.markRead();
-    if (section === 'discover') void this.refreshConnections();
+    if (section === 'discover') {
+      void this.refreshConnections();
+      if (this.discoverTab() === 'groups') void this.loadGroups();
+    }
   }
 
   protected title(conversation: ChatConversation): string {
@@ -574,10 +595,104 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     }
   }
 
+  protected showDiscoverTab(tab: 'people' | 'groups'): void {
+    this.discoverTab.set(tab);
+    if (tab === 'groups') void this.loadGroups();
+  }
+
+  protected async loadGroups(more = false): Promise<void> {
+    if (more && this.groupsLoading()) return;
+    const revision = ++this.groupRevision;
+    const page = more ? this.groupPage + 1 : 0;
+    const search = more ? this.groupSearch : this.groupQuery.trim();
+    this.groupsLoading.set(true);
+    this.groupsError.set('');
+    try {
+      const result = await firstValueFrom(this.api.groups(search, page));
+      if (revision !== this.groupRevision || this.stopped) return;
+      this.discoveredGroups.set(more ? [...this.discoveredGroups(), ...result.groups] : result.groups);
+      this.groupPage = page;
+      this.groupSearch = search;
+      this.moreGroups.set(result.more);
+    } catch (error) {
+      if (revision === this.groupRevision && !this.unauthorized(error)) {
+        this.groupsError.set(chatError(error, 'Could not load groups.'));
+      }
+    } finally {
+      if (revision === this.groupRevision) this.groupsLoading.set(false);
+    }
+  }
+
+  protected startGroup(source: string | null = null): void {
+    this.groupFormSource.set(source);
+    this.groupFormName = '';
+    this.groupFormInterests.set([]);
+    this.groupFormError.set('');
+    this.groupFormOpen.set(true);
+  }
+
+  protected toggleGroupInterest(id: string, checked: boolean): void {
+    this.groupFormInterests.update(ids => checked ? [...ids, id].slice(0, 3) : ids.filter(item => item !== id));
+  }
+
+  protected async createInterestGroup(): Promise<void> {
+    const title = this.groupFormName.trim();
+    const interests = this.groupFormInterests();
+    if (!title || !interests.length || this.busy()) return;
+    this.busy.set(true);
+    this.groupFormError.set('');
+    try {
+      const group = await firstValueFrom(this.api.createGroup(title, interests, this.groupFormSource()));
+      this.groupFormOpen.set(false);
+      this.saveSummary(group);
+      this.select(group);
+    } catch (error) {
+      if (!this.unauthorized(error)) this.groupFormError.set(chatError(error, 'Could not create the group.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async openDiscoveredGroup(group: InterestGroup): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.groupsError.set('');
+    try {
+      const conversation = await firstValueFrom(group.member ? this.api.conversation(group.id) : this.api.joinGroup(group.id));
+      this.saveSummary(conversation);
+      this.select(conversation);
+    } catch (error) {
+      if (!this.unauthorized(error)) this.groupsError.set(chatError(error, 'Could not open the group.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async loadGroupCandidates(): Promise<void> {
+    const id = this.selectedId();
+    if (!id) return;
+    const revision = ++this.candidateRevision;
+    this.candidatesLoading.set(true);
+    this.groupError.set('');
+    this.groupCandidates.set([]);
+    try {
+      const candidates = await firstValueFrom(this.api.groupCandidates(id, this.candidateQuery.trim()));
+      if (revision === this.candidateRevision && id === this.selectedId()) this.groupCandidates.set(candidates);
+    } catch (error) {
+      if (revision === this.candidateRevision && !this.unauthorized(error)) {
+        this.groupError.set(chatError(error, 'Could not find eligible members.'));
+      }
+    } finally {
+      if (revision === this.candidateRevision) this.candidatesLoading.set(false);
+    }
+  }
+
   protected openGroup(): void {
     this.groupTitle = this.active()?.title ?? '';
     this.groupError.set('');
     this.inviteVisible.set(false);
+    this.candidateQuery = '';
+    this.groupCandidates.set([]);
     this.groupVisible.set(true);
   }
 
@@ -639,6 +754,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected async openAlert(alert: ChatAlert): Promise<void> {
     this.dismissAlert(alert.id);
     if (!alert.conversationId) {
+      if (alert.requestId) this.discoverTab.set('people');
       this.navigate('discover');
       return;
     }
