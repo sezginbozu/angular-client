@@ -15,6 +15,8 @@
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
             "assets": [
+              { "glob": "manifest.webmanifest", "input": "src/public", "output": "/" },
+              { "glob": "ic_launcher.png", "input": "android/app/src/main/res/mipmap-xxxhdpi", "output": "assets/app" },
               { "glob": "data.json", "input": "node_modules/emoji-picker-element-data/en/emojibase", "output": "assets/emoji" }
             ],
             "styles": ["node_modules/primeicons/primeicons.css", "src/styles.css"]

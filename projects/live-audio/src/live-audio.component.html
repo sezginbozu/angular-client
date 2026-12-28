@@ -1,5 +1,5 @@
 @if (room.joined()) {
-  <div #callStage class="call-stage" [class.call-expanded]="fullscreen() === 'expanded'">
+  <div #callStage class="call-stage" [class.call-expanded]="fullscreen() === 'expanded'" [class.call-embedded]="!!mode()">
     <header class="stage-header">
       <div class="stage-heading">
         <h2>{{ callTitle() }}</h2>
@@ -11,7 +11,7 @@
     </header>
 
     <ul class="participants" aria-label="Call participants" [style.--gallery-columns]="fullscreenGrid().columns"
-      [style.--gallery-rows]="fullscreenGrid().rows">
+      [style.--gallery-rows]="fullscreenGrid().rows" [class.two-participants]="room.members().length === 1">
       <li class="participant">
         @if (room.camera(); as camera) {
           <video [srcObject]="camera" [muted]="true" autoplay playsinline aria-label="Your camera preview"></video>
@@ -67,7 +67,7 @@
             <span>Play audio</span>
           </button>
         }
-        <button type="button" class="call-control leave-control" (click)="room.leave()">
+        <button type="button" class="call-control leave-control" (click)="endCall()">
           <span class="control-icon" aria-hidden="true"><i class="pi pi-phone"></i></span>
           <span>Leave call</span>
         </button>
@@ -96,11 +96,11 @@
       </div>
       <div class="action-row lobby-actions">
         @if (room.busy()) {
-          <p-button label="Cancel" [outlined]="true" (onClick)="room.leave()" />
+          <p-button label="Cancel" [outlined]="true" (onClick)="endCall()" />
           <p class="muted" role="status">{{ room.status() }}</p>
         } @else {
-          <p-button label="Join call" icon="pi pi-phone" [disabled]="!selectedId" (onClick)="room.join(selectedId)" />
-          <p class="muted">Your camera starts off.</p>
+          <p-button [label]="mode() === 'video' ? 'Join video call' : 'Join call'" icon="pi pi-phone" [disabled]="!selectedId" (onClick)="room.join(selectedId, mode() === 'video')" />
+          @if (mode() !== 'video') { <p class="muted">Your camera starts off.</p> }
         }
       </div>
     } @else if (loading()) {

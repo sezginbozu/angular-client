@@ -1,4 +1,4 @@
-﻿import { Component, computed, input, linkedSignal, OnInit } from '@angular/core';
+﻿import { Component, computed, input, linkedSignal, OnInit, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
@@ -21,6 +21,13 @@ export class LiveAudioComponent implements OnInit {
   readonly ownId = input.required<string>();
   readonly loading = input.required<boolean>();
   readonly initialConversationId = input('');
+  readonly mode = input<'audio' | 'video' | null>(null);
+  readonly dismissed = output<void>();
+
+  protected endCall(): void {
+    this.room.leave();
+    if (this.mode()) this.dismissed.emit();
+  }
   protected selectedId = '';
   protected readonly initials = initials;
   protected readonly fullscreenGrid = computed(() => {

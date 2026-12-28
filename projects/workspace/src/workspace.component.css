@@ -201,7 +201,7 @@ legend { padding: 0 .3rem; font-weight: 650; }
 .chat-scope { flex: none; padding: .2rem .7rem; border-bottom: 1px solid var(--line); }
 .chat-scope p { margin: .2rem 0 .4rem; font-size: .8rem; overflow-wrap: anywhere; }
 .connection-bar { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
-.interest-chip { min-width: 0; display: inline-flex; align-items: center; gap: .4rem; padding: .22rem .55rem;
+.interest-chip { margin-inline-end: auto; min-width: 0; display: inline-flex; align-items: center; gap: .4rem; padding: .22rem .55rem;
   border-radius: 1rem; font-size: .75rem; color: var(--accent-dark); background: var(--accent-wash); }
 .interest-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .connection-menu { flex: none; position: relative; }

@@ -80,6 +80,23 @@ export interface ChatConversation {
   lastMessage: ChatMessage | null;
   unread: boolean;
 }
+export interface CallInvite {
+  type: 'call-invite';
+  conversationId: string;
+  initiator: string;
+  mode: 'audio' | 'video';
+}
+
+export type AttachmentKind = 'IMAGE' | 'VIDEO';
+export interface AttachmentSignal {
+  conversationId: string;
+  messageId: string;
+  clientMessageId: string;
+  transferId: string;
+  senderId: string;
+  description: { type: 'offer' | 'answer'; sdp: string };
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -90,6 +107,7 @@ export interface ChatMessage {
   sentAt: string;
   editedAt: string | null;
   deletedAt: string | null;
+  attachmentKind?: AttachmentKind | null;
 }
 export interface ChatHistory {
   messages: ChatMessage[];
@@ -149,6 +167,10 @@ export class ChatApi {
 
   blockConnection(conversationId: string) {
     return this.write<void>('PUT', '/connections/' + encodeURIComponent(conversationId) + '/block');
+  }
+
+  translate(text: string, locale: string) {
+    return this.write<{ text: string }>('POST', '/translation', { text, locale });
   }
 
   profile() {
@@ -237,6 +259,21 @@ export class ChatApi {
     });
   }
 
+  attach(conversationId: string, clientMessageId: string, kind: AttachmentKind) {
+    return this.write<ChatMessage>('POST', this.thread(conversationId) + '/attachments', { clientMessageId, kind });
+  }
+
+  attachmentIce() {
+    return this.http.get<RTCIceServer[]>(this.root + '/attachments/ice');
+  }
+
+  attachmentSignal(conversationId: string, messageId: string, transferId: string, recipientId: string,
+    description: RTCSessionDescription) {
+    return this.write<void>('POST', this.thread(conversationId) + '/attachments/' + encodeURIComponent(messageId) + '/signal', {
+      transferId, recipientId, type: description.type, sdp: description.sdp,
+    });
+  }
+
   edit(conversationId: string, messageId: string, text: string) {
     return this.write<ChatMessage>('PATCH', this.thread(conversationId) + '/messages/' + messageId, { text });
   }
@@ -265,20 +302,25 @@ export class ChatApi {
     return this.write<void>('POST', this.thread(conversationId) + '/leave');
   }
 
-  live(onMessage: (message: ChatMessage) => void, onGroupAdded?: (conversationId: string) => void): WebSocket {
+  live(onMessage: (message: ChatMessage) => void, onGroupAdded?: (conversationId: string) => void,
+    onAttachmentSignal?: (signal: AttachmentSignal) => void, onCallInvite?: (invite: CallInvite) => void): WebSocket {
     const url = chatSocketUrl('/ws/chat');
     const socket = new WebSocket(url);
     socket.addEventListener('message', event => {
-      let message: ChatMessage & { type?: string };
+      let message: AttachmentSignal | CallInvite | (ChatMessage & { type?: string });
       try {
         message = JSON.parse(event.data);
       } catch {
         return;
       }
       if (typeof message?.conversationId !== 'string') return;
-      if (message.type === 'group-added') {
+      if ('description' in message) {
+        onAttachmentSignal?.(message);
+      } else if (message.type === 'group-added') {
         onGroupAdded?.(message.conversationId);
-      } else if (typeof message.id === 'string') {
+      } else if (message.type === 'call-invite' && 'mode' in message) {
+        onCallInvite?.(message);
+      } else if ('id' in message && typeof message.id === 'string') {
         onMessage(message);
       }
     });

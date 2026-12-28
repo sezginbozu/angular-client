@@ -66,7 +66,7 @@
                   </ng-template>
                   <span class="inbox-copy">
                     <strong>{{ title(conversation) }}</strong>
-                    <span>{{ conversation.lastMessage?.deletedAt ? 'Message deleted' : conversation.lastMessage?.text || 'No messages yet' }}</span>
+                    <span>{{ conversation.lastMessage?.deletedAt ? 'Message deleted' : conversation.lastMessage?.text || (conversation.lastMessage?.attachmentKind === 'IMAGE' ? 'Photo' : conversation.lastMessage?.attachmentKind === 'VIDEO' ? 'Video' : 'No messages yet') }}</span>
                   </span>
                   <span class="inbox-meta">
                     <ng-container *ngIf="conversation.lastMessage as last"> <time [attr.datetime]="last.sentAt">{{ last.sentAt | date:'shortTime' }}</time> </ng-container>
@@ -96,6 +96,12 @@
                       <i class="pi pi-tag" aria-hidden="true"></i>
                       <span>{{ connection.topics }}</span>
                     </span>
+                    @if (callsEnabled()) {
+                      <p-button icon="pi pi-phone" ariaLabel="Voice call" [text]="true"
+                        (onClick)="threadCall.set({ conversation, mode: 'audio' })" />
+                      <p-button icon="pi pi-video" ariaLabel="Video call" [text]="true"
+                        (onClick)="threadCall.set({ conversation, mode: 'video' })" />
+                    }
                     <details class="connection-menu" #connectionMenu>
                       <summary aria-label="Connection options"><i class="pi pi-ellipsis-h" aria-hidden="true"></i></summary>
                       <div class="connection-menu-actions">
@@ -111,6 +117,7 @@
                 </aside>
               }
               <app-chat-thread [conversation]="conversation" [ownId]="current.user.id" [messages]="messages()"
+                [callsEnabled]="callsEnabled()" [translationLocale]="savedTranslation()" (call)="threadCall.set({ conversation, mode: $event })"
                 [loading]="historyLoading()" [historyError]="historyError()" [hasOlder]="!!nextBefore()" [olderBusy]="olderBusy()"
                 (changed)="acceptMessage($event)" (back)="backToInbox()" (loadOlder)="loadHistory(true)"
                 (reload)="loadHistory()" (showGroup)="openGroup()" (scopeRemoved)="onScopeRemoved(conversation.id, $event)" />
@@ -190,6 +197,29 @@
         }
       </main>
     </ng-container> <ng-template #elseBlock3>
+    <p-dialog header="Share video" [visible]="!!sharedLink()" (visibleChange)="!$event && closeSharedLink()"
+      [modal]="true" [draggable]="false" [resizable]="false" [style]="{ width: 'min(28rem, 94vw)' }">
+      <div class="field">
+        <label for="share-conversation">Send to conversation</label>
+        <select id="share-conversation" [(ngModel)]="shareConversationId">
+          <option value="">Select a conversation</option>
+          @for (conversation of inbox(); track conversation.id) {
+            <option [value]="conversation.id">{{ title(conversation) }}</option>
+          }
+        </select>
+      </div>
+      <p-button label="Send video link" icon="pi pi-send" [loading]="busy()"
+        [disabled]="!shareConversationId || busy()" (onClick)="sendSharedLink()" />
+    </p-dialog>
+    <p-dialog header="Conversation call" [visible]="!!threadCall()"
+      (visibleChange)="!$event && threadCall.set(null)" [modal]="true" [draggable]="false"
+      [resizable]="false" [style]="{ width: '100vw', height: '100dvh', maxHeight: '100dvh' }">
+      @if (threadCall(); as call) {
+        <app-live-audio [conversations]="[call.conversation]" [ownId]="current.user.id" [loading]="false"
+          [initialConversationId]="call.conversation.id" [mode]="call.mode" (dismissed)="threadCall.set(null)" />
+      }
+    </p-dialog>
+
     @if (section() === 'live-audio') {
       <main class="work-page">
         <h1>Calls</h1>
@@ -216,6 +246,28 @@
               <label for="profile-name">Display name</label>
               <input pInputText id="profile-name" name="displayName" [(ngModel)]="displayName" maxlength="100" required>
             </div>
+          </fieldset>
+          <fieldset class="profile-section">
+            <legend>Message translation</legend>
+            <div class="field">
+              <label for="translation-country">Preferred country or region</label>
+              <select id="translation-country" name="translationCountry" [(ngModel)]="translation.country">
+                @for (country of translation.countries; track country.code) {
+                  <option [value]="country.code">{{ country.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label for="translation-language">Translate messages into</label>
+              <select id="translation-language" name="translationLanguage" [(ngModel)]="translation.language">
+                @for (language of translation.languages; track language.code) {
+                  <option [value]="language.code">{{ language.name }}</option>
+                }
+              </select>
+            </div>
+            <label><input type="checkbox" name="translationEnabled" [(ngModel)]="translation.enabled">
+              Translate before sending</label>
+            <p class="muted">Uses Google Gemini. This preference is saved on this device.</p>
           </fieldset>
           <fieldset class="profile-section nearby-settings">
             <legend>Nearby alerts</legend>

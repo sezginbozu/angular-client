@@ -1,7 +1,9 @@
 import { DatePipe, NgFor, NgIf } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { App } from '@capacitor/app';
+import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { Router } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { AvatarModule } from 'primeng/avatar';
@@ -12,15 +14,21 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { firstValueFrom } from 'rxjs';
 
-import { ChatApi, ChatConversation, ConnectionView, ChatUser, chatError, ChatMessage, Interest, InterestGroup, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, trackById } from '@soci-all-ize/chat';
+import { ChatApi, ChatAttachments, ChatConversation, ConnectionView, ChatUser, chatError, ChatMessage, Interest, InterestGroup, PlaceArea, PlaceCategory, Profile, compareMessages, conversationTitle, initials, mergeMessages, newMessageId, sharedPublicVideo, trackById } from '@soci-all-ize/chat';
 import { DiscoverModule } from '@soci-all-ize/discover';
 import { LiveAudioComponent } from '@soci-all-ize/live-audio';
 import { ThreadModule } from '@soci-all-ize/thread';
 import { AreaPickerComponent } from './area-picker.component';
+import { TranslationPreferences } from './translation-preferences';
 import { AREA_MAP_RENDERER } from './area-map';
 
+const shareTarget = registerPlugin<{
+  take(): Promise<{ text?: string }>;
+  addListener(name: 'sharedText', callback: (value: { text?: string }) => void): Promise<PluginListenerHandle>;
+}>('ShareTarget');
+
 type Section = 'messages' | 'discover' | 'live-audio' | 'profile';
-type ChatAlert = { id: number; title: string; detail: string; icon: string; conversationId?: string; requestId?: string };
+type ChatAlert = { callMode?: 'audio' | 'video'; id: number; title: string; detail: string; icon: string; conversationId?: string; requestId?: string };
 const PAGE = 25;
 const MESSAGE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -52,13 +60,14 @@ const INTEREST_ORDER = new Map([...INTEREST_ICONS.keys()].map((slug, index) => [
   selector: 'app-chat-workspace',
   imports: [NgFor, NgIf, DatePipe, FormsModule, AvatarModule, ButtonModule, CarouselModule, ConfirmDialogModule, DialogModule, InputTextModule,
     DiscoverModule, LiveAudioComponent, ThreadModule, AreaPickerComponent],
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, ChatAttachments],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
 })
 export class WorkspaceComponent implements OnInit, OnDestroy {
   protected readonly trackById = trackById;
   private readonly api = inject(ChatApi);
+  private readonly attachments = inject(ChatAttachments);
   private readonly areaMapRenderer = inject(AREA_MAP_RENDERER);
   private readonly router = inject(Router);
   private readonly confirmation = inject(ConfirmationService);
@@ -79,6 +88,13 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   protected readonly inboxMore = signal(false);
   protected readonly inboxQuery = signal('');
   protected readonly callConversationId = signal('');
+  protected readonly threadCall = signal<{ conversation: ChatConversation; mode: 'audio' | 'video' } | null>(null);
+  protected readonly translation = new TranslationPreferences();
+  protected readonly savedTranslation = signal('');
+  protected readonly sharedLink = signal('');
+  protected shareConversationId = '';
+  private shareListener?: Promise<PluginListenerHandle>;
+
   protected readonly selectedId = signal<string | null>(null);
   protected readonly active = computed(() => this.inbox().find(conversation => conversation.id === this.selectedId()));
   protected readonly filteredInbox = computed(() => {
@@ -172,12 +188,37 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   private pageOffset = 0;
   private readonly readWatermarks = new Map<string, string>();
 
+  constructor() {
+    effect(onCleanup => {
+      if (!this.threadCall() || Capacitor.getPlatform() !== 'android') return;
+      const listener = App.addListener('backButton', () => this.threadCall.set(null));
+      onCleanup(() => void listener.then(handle => handle.remove()).catch(() => undefined));
+    });
+  }
+
   ngOnInit(): void {
+    const url = new URL(location.href);
+    const text = [url.searchParams.get('url'), url.searchParams.get('text')].filter(Boolean).join(' ');
+    if (text && sharedPublicVideo(text)) {
+      this.onSharedText(text);
+      url.searchParams.delete('url');
+      url.searchParams.delete('text');
+      history.replaceState(history.state, '', url);
+    } else {
+      try { this.onSharedText(sessionStorage.getItem('pending-socialize-share') ?? ''); }
+      catch { /* The tab may restrict storage. */ }
+    }
+    if (Capacitor.getPlatform() === 'android') {
+      this.shareListener = shareTarget.addListener('sharedText', value => this.onSharedText(value.text ?? ''));
+      void this.shareListener.catch(() => undefined);
+      void shareTarget.take().then(value => this.onSharedText(value.text ?? '')).catch(() => undefined);
+    }
     void this.initialize();
   }
 
   ngOnDestroy(): void {
     this.stopped = true;
+    void this.shareListener?.then(listener => listener.remove()).catch(() => undefined);
     this.generation++;
     clearTimeout(this.reconnect);
     clearInterval(this.poll);
@@ -212,6 +253,9 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (this.stopped) return;
       this.profile.set(profile);
       this.displayName = profile.user.displayName;
+      this.translation.load(profile.user.id);
+      this.attachments.start(profile.user.id);
+      this.savedTranslation.set(this.translation.locale());
       this.nearbyRadiusKm = profile.nearbyRadiusKm ?? 100;
       const places = profile.places;
       this.placeAreas.set(places?.areas ?? {});
@@ -260,6 +304,40 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     const cutoff = Date.now() - MESSAGE_LIFETIME_MS;
     this.messages.update(messages => messages.some(message => Date.parse(message.sentAt) <= cutoff)
       ? messages.filter(message => Date.parse(message.sentAt) > cutoff) : messages);
+  }
+
+  private onSharedText(text: string): void {
+    const video = sharedPublicVideo(text);
+    if (!video || this.stopped) return;
+    this.shareConversationId = this.selectedId() ?? '';
+    this.sharedLink.set(video.canonical);
+    try { sessionStorage.setItem('pending-socialize-share', video.canonical); }
+    catch { /* Sharing still works while the workspace stays open. */ }
+  }
+
+  protected closeSharedLink(): void {
+    this.sharedLink.set('');
+    this.shareConversationId = '';
+    try { sessionStorage.removeItem('pending-socialize-share'); }
+    catch { /* The tab may restrict storage. */ }
+  }
+
+  protected async sendSharedLink(): Promise<void> {
+    const link = this.sharedLink();
+    const conversation = this.inbox().find(item => item.id === this.shareConversationId);
+    if (!link || !conversation || this.busy()) return;
+    this.busy.set(true);
+    try {
+      const message = await firstValueFrom(this.api.send(conversation.id, link, newMessageId()));
+      this.navigate('messages');
+      this.select(conversation);
+      this.acceptMessage(message);
+      this.closeSharedLink();
+    } catch (error) {
+      this.error.set(chatError(error, 'Could not share this video.'));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected navigate(section: Section): void {
@@ -595,6 +673,9 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     try {
       this.profile.set(await firstValueFrom(this.api.saveProfile(name, this.chosenInterests(), { ...this.places, areas: this.placeAreas() }, radius)));
       void this.checkNearby();
+      const userId = this.profile()?.user.id;
+      if (userId) this.translation.save(userId);
+      this.savedTranslation.set(this.translation.locale());
       this.notice.set('Profile saved.');
     } catch (error) {
       if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not save your profile.'));
@@ -773,6 +854,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       this.saveSummary(conversation);
       this.navigate('messages');
       this.select(conversation);
+      if (alert.callMode && this.callsEnabled()) this.threadCall.set({ conversation, mode: alert.callMode });
     } catch (error) {
       if (!this.unauthorized(error)) this.error.set(chatError(error, 'Could not open this conversation.'));
     }
@@ -795,7 +877,8 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     if (this.section() === 'messages' && this.threadOpen() && this.selectedId() === message.conversationId) return;
     const conversation = this.inbox().find(item => item.id === message.conversationId);
     const sender = conversation?.participants.find(user => user.id === message.senderId);
-    const text = message.text ?? 'Open conversation';
+    const text = message.text ?? (message.attachmentKind === 'IMAGE' ? 'Shared a photo'
+      : message.attachmentKind === 'VIDEO' ? 'Shared a video' : 'Open conversation');
     const group = conversation?.type === 'GROUP';
     this.showAlert({
       title: group ? conversation.title ?? 'Group message' : sender?.displayName ?? 'New message',
@@ -932,7 +1015,15 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     const socket = this.api.live(message => {
       this.notifyMessage(message);
       this.acceptMessage(message);
-    }, id => void this.notifyGroupAdded(id));
+    }, id => void this.notifyGroupAdded(id), event => {
+      void this.attachments.receive(event).catch(() => undefined);
+    }, invite => {
+      if (!this.callsEnabled() || invite.initiator === this.profile()?.user.username || this.threadCall()) return;
+      this.showAlert({ title: invite.mode === 'video' ? 'Incoming video call' : 'Incoming voice call',
+        detail: invite.initiator + ' is in the call. Select this alert to join.',
+        icon: invite.mode === 'video' ? 'pi-video' : 'pi-phone',
+        conversationId: invite.conversationId, callMode: invite.mode });
+    });
     this.socket = socket;
     socket.addEventListener('open', () => {
       if (this.stopped || this.socket !== socket) return;

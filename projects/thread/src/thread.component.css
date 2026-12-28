@@ -206,3 +206,17 @@ textarea:focus-visible { background: white; }
 .emoji-dialog::backdrop { background: #24194a35; }
 .emoji-dialog-header { display: flex; justify-content: end; }
 .emoji-dialog { --num-columns: 8; --emoji-size: 1.35rem; }
+
+.shared-video-player { display: block; width: 100%; height: min(75dvh, 56vw); min-height: 14rem; border: 0; background: #16131d; }
+
+.attach-action { --p-button-icon-only-width: 2rem; }
+.attachment-card { display: flex; align-items: center; gap: .55rem; border: 0; border-radius: .6rem;
+  padding: .45rem; background: var(--surface); color: var(--accent-dark); cursor: pointer; }
+.attachment-card img { display: block; width: min(10rem, 50vw); max-height: 8rem; object-fit: cover; border-radius: .4rem; }
+.attachment-placeholder { padding: .55rem; border-radius: .4rem; background: var(--accent-wash); filter: blur(.65px); }
+.attachment-view { display: block; width: 100%; height: 82dvh; object-fit: contain; }
+@media (max-width: 490px) {
+  .compose form { gap: .15rem; }
+  .compose textarea { padding-inline: .55rem; }
+  .send-action { --p-button-icon-only-width: 2.55rem; }
+}

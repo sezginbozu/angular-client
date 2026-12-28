@@ -52,7 +52,7 @@ export class LiveAudioRoom implements OnDestroy {
     }
   });
 
-  async join(conversationId: string): Promise<void> {
+  async join(conversationId: string, video = false): Promise<void> {
     if (this.phase() !== 'idle') return;
     this.error.set('');
     if (!window.isSecureContext) {
@@ -69,24 +69,31 @@ export class LiveAudioRoom implements OnDestroy {
     try {
       const microphone = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
-        video: false,
+        video: video ? { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24 } } : false,
       });
       if (generation !== this.generation) {
         microphone.getTracks().forEach(track => track.stop());
         return;
       }
-      this.microphone = microphone;
+      this.microphone = new MediaStream(microphone.getAudioTracks());
+      if (video) {
+        const camera = new MediaStream(microphone.getVideoTracks());
+        this.camera.set(camera);
+        camera.getVideoTracks()[0]?.addEventListener('ended', () => {
+          if (this.camera() === camera) this.stopCamera();
+        });
+      }
       for (const track of microphone.getAudioTracks()) {
         track.addEventListener('ended', () => {
           if (generation === this.generation) this.fail('Your microphone disconnected. Check your device and rejoin.');
         });
       }
-      this.connect(conversationId);
+      this.connect(conversationId, video);
     } catch (error) {
       if (generation !== this.generation) return;
       this.fail(this.microphone ? 'Could not connect to the call service.' :
         error instanceof DOMException && error.name === 'NotAllowedError'
-          ? 'Allow microphone access in your browser, then try again.'
+          ? 'Allow access to your microphone and, for video calls, your camera, then try again.'
           : 'Could not open your microphone. Check your audio input and try again.');
     }
   }
@@ -179,10 +186,11 @@ export class LiveAudioRoom implements OnDestroy {
     }
   }
 
-  private connect(conversationId: string): void {
+  private connect(conversationId: string, video: boolean): void {
     this.phase.set('connecting');
     const url = chatSocketUrl('/api/chat/audio/socket');
     url.searchParams.set('conversationId', conversationId);
+    url.searchParams.set('mode', video ? 'video' : 'audio');
     const socket = new WebSocket(url);
     this.socket = socket;
     this.timeout = setTimeout(() => this.fail('The call service did not respond. Try joining again.'), 10_000);

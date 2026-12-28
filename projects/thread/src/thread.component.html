@@ -16,6 +16,10 @@
       </span>
     </ng-container></ng-template>
   </div>
+  @if (callsEnabled() && conversation().type === 'GROUP') {
+    <p-button icon="pi pi-phone" ariaLabel="Group voice call" [text]="true" (onClick)="call.emit('audio')" />
+    <p-button icon="pi pi-video" ariaLabel="Group video call" [text]="true" (onClick)="call.emit('video')" />
+  }
   <app-message-search [conversation]="conversation()" [ownId]="ownId()"
     [loadedIds]="messageById()" (jump)="showMessage($event)" />
   <ng-container *ngIf="conversation().type === 'GROUP'">
@@ -56,7 +60,26 @@
           </blockquote>
         </ng-container>
         <p class="message-body">
+          @if (!message.deletedAt && message.attachmentKind) {
+            <button class="attachment-card" type="button" [disabled]="!!attachmentBusy()" (click)="openAttachment(message)">
+              @if (attachmentUrls()[message.id]; as src) {
+                @if (message.attachmentKind === 'IMAGE') {
+                  <img [src]="src" alt="Open shared photo" loading="lazy">
+                } @else {
+                  <i class="pi pi-play" aria-hidden="true"></i> Open video
+                }
+              } @else {
+                <i class="attachment-placeholder pi" [class.pi-image]="message.attachmentKind === 'IMAGE'"
+                  [class.pi-video]="message.attachmentKind === 'VIDEO'" aria-hidden="true"></i>
+                <span>{{ attachmentBusy() === message.id ? 'Downloading…' :
+                  (message.senderId === ownId() ? 'Preview ' : 'Download ') + (message.attachmentKind === 'IMAGE' ? 'photo' : 'video') }}</span>
+              }
+            </button>
+          } @else if (!message.deletedAt && publicVideo(message.text ?? ''); as video) {
+            <p-button icon="pi pi-play" [label]="video.title" [text]="true" (onClick)="playVideo(message.text ?? '')" />
+          } @else {
           <span class="message-text" [class.deleted]="!!message.deletedAt">{{ message.deletedAt ? 'Message deleted' : message.text }}</span>
+          }
           <span class="metadata">
             @if (message.editedAt && !message.deletedAt) { <span>Edited</span> }
             <time [attr.datetime]="message.sentAt" [title]="(message.sentAt | date:'medium') ?? ''">{{ message.sentAt | date:'shortTime' }}</time>
@@ -96,7 +119,40 @@
     <textarea #composer pTextarea id="chat-composer" name="message" rows="1" maxlength="4096" placeholder="Write a message"
       [autoResize]="true"
       [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown)="keydown($event)" [disabled]="busy()"></textarea>
+    <input #photos hidden tabindex="-1" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+      (change)="attach(photos, 'IMAGE')">
+    <input #videos hidden tabindex="-1" type="file" accept="video/mp4,video/webm,video/quicktime"
+      (change)="attach(videos, 'VIDEO')">
+    <p-button class="attach-action" icon="pi pi-image" ariaLabel="Attach photo" [text]="true" [rounded]="true"
+      [disabled]="!!attachmentBusy() || !!context()" (onClick)="photos.click()" />
+    <p-button class="attach-action" icon="pi pi-video" ariaLabel="Attach video" [text]="true" [rounded]="true"
+      [disabled]="!!attachmentBusy() || !!context()" (onClick)="videos.click()" />
     <p-button class="send-action" type="submit" [rounded]="true" [icon]="context()?.kind === 'edit' ? 'pi pi-check' : 'pi pi-send'"
       [ariaLabel]="context()?.kind === 'edit' ? 'Save edit' : 'Send message'" [loading]="busy()" [disabled]="!draft().trim() || busy()" />
   </form>
 </footer>
+
+
+<p-dialog header="Shared video" [visible]="!!playing()" (visibleChange)="!$event && playing.set(null)"
+  [modal]="true" [draggable]="false" [resizable]="false"
+  [style]="{ width: '100vw', height: '100dvh', maxHeight: '100dvh' }">
+  @if (playing(); as video) {
+    <iframe class="shared-video-player" [src]="video.source" [title]="video.title"
+      allow="encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"
+      sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen></iframe>
+    <a [href]="video.canonical" target="_blank" rel="noopener noreferrer">Open video on its website</a>
+  }
+</p-dialog>
+
+
+<p-dialog header="Attachment" [visible]="!!media()" (visibleChange)="!$event && media.set(null)"
+  [modal]="true" [draggable]="false" [resizable]="false"
+  [style]="{ width: '100vw', height: '100dvh', maxHeight: '100dvh' }">
+  @if (media(); as file) {
+    @if (file.kind === 'IMAGE') {
+      <img class="attachment-view" [src]="file.url" alt="Shared photo">
+    } @else {
+      <video class="attachment-view" [src]="file.url" controls playsinline></video>
+    }
+  }
+</p-dialog>

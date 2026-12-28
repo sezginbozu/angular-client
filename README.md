@@ -205,3 +205,20 @@ A working setup returns both clientId and nonce. If port 8080 is occupied,
 start Spring with SERVER_PORT=18080 and run
 `npm start -- --proxy-config proxy.18080.json` in this repository.
 Reload http://localhost:4200/sign-in after Spring finishes starting.
+
+
+## Media and translation
+
+Profile includes a device-specific translation switch and preferred language and
+country. Chat sends the translated draft through the server's usual text review.
+
+Photos and videos up to 50 MB are transferred after the recipient confirms a
+download. Keep the app open on the device that sent the file. Files are stored in
+each participating browser's own storage and expire locally after seven days.
+Android accepts public YouTube and Instagram links from its share menu. Supported
+installed web apps register a Web Share Target, and any browser can paste a
+supported link in the composer. Playback depends on the provider's embed policy.
+
+Open a voice or video room from the conversation. The call gallery has a
+32-participant cap. Device permissions and working internet ICE configuration
+are required for calls between different networks.
